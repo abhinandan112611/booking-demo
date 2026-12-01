@@ -1,0 +1,34 @@
+ADDS Phase 8 probes (curl), app on addsdb_test with demo profile, 2026-12-01T13:58:57Z. Admin token value not logged.
+[health] GET /api/health -> 200
+{"status":"UP","db":"UP","select1":1,"database":"addsdb_test","serverTime":"2026-12-01T19:28:57.446385","session":{"TimeZone":"Asia/Kolkata","lock_timeout":"2s","statement_timeout":"5s","idle_in_transaction_session_timeout":"10s"},"requestId":"03cc2b5c-c3a5-4b9d-b053-e46a79a3de1c"}
+  CHECK health: expected 200, got 200 -> OK
+  CHECK database is addsdb_test -> OK
+  CHECK health has serverTime -> OK
+  CHECK GET /index.html 200 -> OK
+  CHECK GET /trains.html 200 -> OK
+  CHECK GET /book.html 200 -> OK
+  CHECK GET /bookings.html 200 -> OK
+  CHECK GET /account.html 200 -> OK
+  CHECK GET /admin.html 200 -> OK
+  CHECK GET /css/adds.css 200 -> OK
+  CHECK GET /js/adds.js 200 -> OK
+  CHECK GET / serves the home page (200) -> OK
+  CHECK footer text in shared script (every page loads it) -> OK
+  CHECK all 6 pages load /js/adds.js (header + demo footer) -> OK
+  CHECK book.html shows DEMO - not a valid travel document -> OK
+  CHECK bookings.html shows DEMO - not a valid travel document -> OK
+  CHECK no IRCTC / Indian Railways name in any served page (0 lines) -> OK
+[admin-notoken] GET /api/admin/summary -> 403
+{"status":403,"error":"ADMIN_TOKEN_INVALID","message":"Admin token is wrong.","requestId":"894beaa7-583e-4a9c-9c45-2c5023cb2f6a"}
+  CHECK admin summary without token: expected 403, got 403 -> OK
+  CHECK admin summary wrong token 403 -> OK
+  CHECK admin summary with token 200 -> OK
+  summary: {"database":"addsdb_test","serverTime":"2026-12-01T19:28:59.036036","invariantRows":0,"invariant":"PASS","counts":{"stations":182,"resources":10,"train_runs":620,"slots":455080,"users":10005,"reservations":0,"bookings":0,"booking_drafts":0,"idempotency_keys":0,"config_rules":54},"slotsHeldNow":0,"slotsBooked":0,"bookingsByStatus":{},"reservationsByStatus":{},"draftsByState":{},"rulesNeedingVerific
+  CHECK admin invariant rows 0 -> OK
+  CHECK admin reservations 200 -> OK
+  CHECK admin reservations carry no names or emails -> OK
+  CHECK admin open-tatkal run 63 5 min 200 -> OK
+  CHECK admin open-tatkal 500 min refused 400 -> OK
+  CHECK admin reset without token 403 -> OK
+SUMMARY: checks OK=26 MISMATCH=0
+RESULT: PASS

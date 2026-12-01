@@ -160,6 +160,18 @@ class BookingWindowTest {
     }
 
     @Test
+    void demoOverrideOpensTatkalEarlyButNeverPastChartOrFor1A() {
+        LocalDateTime early = at(J.minusDays(5), 9, 0, 0);
+        assertEquals(State.NOT_YET_OPEN, w.evaluateWithDemoOverride(early, "SL", Quota.TATKAL, DEP, false).state());
+        assertEquals(State.OPEN, w.evaluateWithDemoOverride(early, "SL", Quota.TATKAL, DEP, true).state());
+        assertEquals(State.CLOSED, w.evaluateWithDemoOverride(at(J, 18, 0, 0), "SL", Quota.TATKAL, DEP, true).state());
+        assertEquals(State.NOT_OFFERED, w.evaluateWithDemoOverride(early, "1A", Quota.TATKAL, DEP, true).state());
+        // General is not affected by the Tatkal override.
+        assertEquals(State.NOT_YET_OPEN,
+                w.evaluateWithDemoOverride(at(J.minusDays(70), 9, 0, 0), "SL", Quota.GENERAL, DEP, true).state());
+    }
+
+    @Test
     void quotaParseIsStrict() {
         assertEquals(Quota.TATKAL, Quota.parse("TATKAL"));
         assertThrows(IllegalArgumentException.class, () -> Quota.parse("tatkal"));

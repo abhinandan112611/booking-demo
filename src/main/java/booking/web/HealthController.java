@@ -39,6 +39,11 @@ public class HealthController {
                 rs.next();
                 one = rs.getInt(1);
             }
+            String database;
+            try (ResultSet rs = st.executeQuery("SELECT current_database()")) {
+                rs.next();
+                database = rs.getString(1);
+            }
             Map<String, String> session = new LinkedHashMap<>();
             for (String setting : new String[] {"TimeZone", "lock_timeout", "statement_timeout",
                                                 "idle_in_transaction_session_timeout"}) {
@@ -50,6 +55,7 @@ public class HealthController {
             out.put("status", "UP");
             out.put("db", "UP");
             out.put("select1", one);
+            out.put("database", database);
             out.put("session", session);
             out.put("requestId", MDC.get(RequestIdFilter.MDC_KEY));
             return ResponseEntity.ok(out);

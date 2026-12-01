@@ -87,4 +87,18 @@ public final class BookingWindow {
         }
         return new Result(s, opens, closes);
     }
+
+    /**
+     * Same as {@link #evaluate}, plus the demo override (Master Prompt 7.2): while an admin has set
+     * tatkal_demo_override for the run, a Tatkal request that is only NOT_YET_OPEN is treated as OPEN.
+     * The override changes only the opening; chart-time closing and 1A NOT_OFFERED still apply.
+     */
+    public Result evaluateWithDemoOverride(LocalDateTime now, String classCode, Quota quota,
+                                           LocalDateTime departureFromOrigin, boolean overrideActive) {
+        Result r = evaluate(now, classCode, quota, departureFromOrigin);
+        if (overrideActive && quota == Quota.TATKAL && r.state() == State.NOT_YET_OPEN) {
+            return new Result(State.OPEN, r.opensAt(), r.closesAt());
+        }
+        return r;
+    }
 }

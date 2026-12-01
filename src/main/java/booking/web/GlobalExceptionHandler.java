@@ -1,7 +1,10 @@
 package booking.web;
 
+import booking.railway.ApiException;
 import java.sql.SQLException;
 import java.sql.SQLTransientConnectionException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -30,6 +33,19 @@ public class GlobalExceptionHandler {
     private static ResponseEntity<ErrorBody> body(HttpStatus status, String error, String message) {
         return ResponseEntity.status(status)
                 .body(new ErrorBody(status.value(), error, message, MDC.get(RequestIdFilter.MDC_KEY)));
+    }
+
+    /** Business failures from the railway services: fixed status, stable code, optional details. */
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<Map<String, Object>> api(ApiException e) {
+        log.info("event=API_ERROR status={} code={}", e.status(), e.code());
+        Map<String, Object> b = new LinkedHashMap<>();
+        b.put("status", e.status());
+        b.put("error", e.code());
+        b.put("message", e.getMessage());
+        b.put("requestId", MDC.get(RequestIdFilter.MDC_KEY));
+        b.putAll(e.details());
+        return ResponseEntity.status(e.status()).body(b);
     }
 
     @ExceptionHandler({MissingServletRequestParameterException.class,

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ADDS - Trains (demo)</title>
+<title>ADDS - Trains</title>
 <link rel="stylesheet" href="/css/adds.css">
 </head>
 <body>
@@ -84,7 +84,7 @@
   if (!r.ok) { $('title').textContent = 'No results'; ADDS.showError($('list'), r); return; }
   data = r.data;
   ADDS.setServerTime(data.serverTime);
-  $('note').textContent = data.note || '';
+  $('note').textContent = 'Availability may change before you book.';
   render();
 
   function avail(c) {

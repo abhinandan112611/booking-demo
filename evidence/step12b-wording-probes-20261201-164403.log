@@ -1,0 +1,47 @@
+ADDS Step 12b probes (curl + headless Edge rendered DOM), app on addsdb_test, 2026-12-01T16:44:03Z.
+[health] GET /api/health -> 200
+{"status":"UP","db":"UP","select1":1,"database":"addsdb_test","serverTime":"2026-12-01T22:14:03.350673","session":{"TimeZone":"Asia/Kolkata","lock_timeout":"2s","statement_timeout":"5s","idle_in_transaction_session_timeout":"10s"},"requestId":"b190d908-2f81-4c49-bfc2-37ca36c13279"}
+  CHECK health: expected 200, got 200 -> OK
+  CHECK database is addsdb_test -> OK
+Banner / label patterns that must be absent: synthetic trains and fares, simulated payment|demo-strip|Nothing here is a real ticket|Railway reservation demo|\(demo\)|Admin \(demo\)|student demonstration|DEMO - not a valid travel document|Demo fare formula|synthetic timetable
+-- served files (curl)
+  CHECK index.html: no banner or demo label (0 lines) -> OK
+  CHECK index.html loads /js/adds.js (header + footer) -> OK
+  CHECK trains.html: no banner or demo label (0 lines) -> OK
+  CHECK trains.html loads /js/adds.js (header + footer) -> OK
+  CHECK book.html: no banner or demo label (0 lines) -> OK
+  CHECK book.html loads /js/adds.js (header + footer) -> OK
+  CHECK bookings.html: no banner or demo label (0 lines) -> OK
+  CHECK bookings.html loads /js/adds.js (header + footer) -> OK
+  CHECK account.html: no banner or demo label (0 lines) -> OK
+  CHECK account.html loads /js/adds.js (header + footer) -> OK
+  CHECK admin.html: no banner or demo label (0 lines) -> OK
+  CHECK admin.html loads /js/adds.js (header + footer) -> OK
+  CHECK adds.js: no banner or demo label (0 lines) -> OK
+  CHECK adds.js carries the footer line -> OK
+  CHECK payment screen notice present (book.html #pay-notice) -> OK
+  CHECK OTP screen notice present (book.html #otp-notice) -> OK
+  CHECK Aadhaar-verify screen notice present (account.html #aadhaar-notice) -> OK
+  CHECK no IRCTC / Indian Railways name in any served file (0 lines) -> OK
+  CHECK static files sent with Cache-Control: no-cache (no stale banner from cache) -> OK
+-- rendered pages (headless Microsoft Edge, scripts executed, --dump-dom)
+  CHECK index rendered: exactly one footer with the footer line -> OK
+  CHECK index rendered: no banner or demo label -> OK
+  CHECK index rendered: header present -> OK
+  CHECK trains rendered: exactly one footer with the footer line -> OK
+  CHECK trains rendered: no banner or demo label -> OK
+  CHECK trains rendered: header present -> OK
+  CHECK book rendered: exactly one footer with the footer line -> OK
+  CHECK book rendered: no banner or demo label -> OK
+  CHECK book rendered: header present -> OK
+  CHECK bookings rendered: exactly one footer with the footer line -> OK
+  CHECK bookings rendered: no banner or demo label -> OK
+  CHECK bookings rendered: header present -> OK
+  CHECK account rendered: exactly one footer with the footer line -> OK
+  CHECK account rendered: no banner or demo label -> OK
+  CHECK account rendered: header present -> OK
+  CHECK admin rendered: exactly one footer with the footer line -> OK
+  CHECK admin rendered: no banner or demo label -> OK
+  CHECK admin rendered: header present -> OK
+SUMMARY: checks OK=39 MISMATCH=0
+RESULT: PASS

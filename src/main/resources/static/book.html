@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ADDS - Booking (demo)</title>
+<title>ADDS - Booking</title>
 <link rel="stylesheet" href="/css/adds.css">
 </head>
 <body>
@@ -57,18 +57,20 @@
 
       <!-- Step 3 -->
       <form id="s3" class="card mt hidden" autocomplete="off">
-        <div class="card-h"><b>Payment Mode (simulated)</b><span class="watermark">DEMO - not a valid travel document</span></div>
+        <div class="card-h"><b>Payment Mode</b></div>
         <div class="card-b">
-          <p class="notice">No real payment happens. Choose the outcome you want the simulated payment to have.</p>
+          <p class="notice" id="pay-notice">Simulated. Do not enter real card, bank, Aadhaar or phone details.</p>
+          <p class="hint">Choose the outcome of the payment.</p>
           <label class="chk row"><input type="radio" name="outcome" value="SUCCESS" checked> <b>Simulate success</b></label>
           <label class="chk row mt"><input type="radio" name="outcome" value="FAILURE"> <b>Simulate failure</b> <span class="hint">(berths are released)</span></label>
           <label class="chk row mt"><input type="radio" name="outcome" value="TIMEOUT"> <b>Simulate timeout</b> <span class="hint">(berths are released)</span></label>
           <div id="otp-box" class="mt hidden">
-            <label class="f" for="otp">OTP (simulated; demo OTP is 123456)</label>
+            <p class="notice" id="otp-notice">Simulated. Do not enter real card, bank, Aadhaar or phone details.</p>
+            <label class="f mt" for="otp">OTP (enter 123456)</label>
             <input class="in" id="otp" inputmode="numeric" maxlength="6" style="max-width:200px">
           </div>
           <div id="s3-msg" class="mt"></div>
-          <div class="row mt"><button class="btn btn-primary" type="submit" id="go3">Pay (simulated)</button></div>
+          <div class="row mt"><button class="btn btn-primary" type="submit" id="go3">Pay</button></div>
         </div>
       </form>
 
@@ -78,7 +80,6 @@
     <aside class="card fare-sum" aria-label="Fare summary">
       <div class="card-h"><b>Fare Summary</b></div>
       <div id="fare"></div>
-      <div class="card-b hint">Demo fare formula, not an official fare.</div>
     </aside>
   </div>
 </main>
@@ -109,15 +110,15 @@
     '<div><span class="t">' + ADDS.time(train.departure) + '</span> | ' + ADDS.esc(train.fromName) + '<br>' + ADDS.longDay(train.departure) + '</div>' +
     '<div class="dur">&mdash; ' + ADDS.dur(train.durationMinutes) + ' &mdash;</div>' +
     '<div class="end"><span class="t">' + ADDS.time(train.arrival) + '</span> | ' + ADDS.esc(train.toName) + '<br>' + ADDS.longDay(train.arrival) + '</div></div>' +
-    '<div class="hint">Availability now: ' + ADDS.esc(offer.availability) + ' &middot; ' + train.distanceKm + ' km &middot; synthetic timetable</div></div>';
+    '<div class="hint">Availability now: ' + ADDS.esc(offer.availability) + ' &middot; ' + train.distanceKm + ' km</div></div>';
   $('maxp').textContent = 'Up to ' + MAX + ' passengers (' + ctx.quota + ')';
 
   if (ctx.quota === 'TATKAL') {
     const n = $('tatkal-note');
     n.classList.remove('hidden');
     n.innerHTML = ADDS.me && ADDS.me.aadhaarVerified
-      ? 'Tatkal: your account is Aadhaar demo-verified. A simulated OTP is asked at payment. Confirmed Tatkal tickets get no refund on cancellation.'
-      : 'Tatkal booking needs an Aadhaar-verified account. <a href="/account.html">Verify Aadhaar (simulated)</a> first, then come back.';
+      ? 'Tatkal: your account is Aadhaar verified. An OTP is asked at payment. Confirmed Tatkal tickets get no refund on cancellation.'
+      : 'Tatkal booking needs an Aadhaar-verified account. <a href="/account.html">Verify Aadhaar</a> first, then come back.';
   }
 
   const prefs = ['NONE'].concat(ADDS.BERTHS[ctx.cls] || []);
@@ -282,7 +283,7 @@
     const body = { outcome };
     if (hold.otpRequired) body.otp = $('otp').value.trim();
     $('go3').disabled = true;
-    $('s3-msg').innerHTML = '<p class="hint">Processing simulated payment...</p>';
+    $('s3-msg').innerHTML = '<p class="hint">Processing payment...</p>';
     const res = await ADDS.api('POST', '/api/reservations/' + encodeURIComponent(hold.draftId) + '/pay', body, { 'Idempotency-Key': payKey });
     if (res.status === 403 && res.data.error === 'OTP_INVALID') { $('go3').disabled = false; payKey = ADDS.key(); ADDS.showError($('s3-msg'), res); return; }
     if (!res.ok && res.status !== 409) { $('go3').disabled = false; ADDS.showError($('s3-msg'), res); return; }
@@ -292,12 +293,12 @@
     const ok = res.ok && res.data.pnr;
     $('done').classList.remove('hidden');
     $('done').innerHTML = ok
-      ? '<div class="card-h"><b>Booking confirmed (demo)</b><span class="watermark">DEMO - not a valid travel document</span></div><div class="card-b">' +
+      ? '<div class="card-h"><b>Booking confirmed</b></div><div class="card-b">' +
         '<div class="okbox">PNR <b>' + ADDS.esc(res.data.pnr) + '</b> &middot; ' + res.data.passengers + ' passenger(s) &middot; total ' + ADDS.money(res.data.totalFare) + '</div>' +
-        '<p>' + ADDS.esc(res.data.message) + '</p><div class="row"><a class="btn btn-primary" href="/bookings.html?pnr=' + encodeURIComponent(res.data.pnr) + '">View ticket</a>' +
+        '<div class="row mt"><a class="btn btn-primary" href="/bookings.html?pnr=' + encodeURIComponent(res.data.pnr) + '">View ticket</a>' +
         '<a class="btn btn-ghost" href="/index.html">Book another</a></div></div>'
       : '<div class="card-h"><b>No booking was made</b></div><div class="card-b"><div class="err">' + ADDS.esc(ADDS.errText(res)) + '</div>' +
-        '<p class="hint">Your berths were released. No money moved (simulation).</p><a class="btn btn-ghost" href="' + $('back1').href + '">Search again</a></div>';
+        '<p class="hint">Your berths were released. No money moved.</p><a class="btn btn-ghost" href="' + $('back1').href + '">Search again</a></div>';
     $('done').scrollIntoView({ behavior: 'smooth' });
   });
 })();

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ADDS - My Account (demo)</title>
+<title>ADDS - My Account</title>
 <link rel="stylesheet" href="/css/adds.css">
 </head>
 <body>
@@ -18,7 +18,7 @@
         <label class="f" for="l-pass">Password</label><input class="in mb" id="l-pass" type="password" autocomplete="current-password" required>
         <div id="l-msg"></div>
         <button class="btn btn-primary mt" type="submit">Sign in</button>
-        <p class="hint">Demo accounts: demo1@adds-demo.invalid to demo5@adds-demo.invalid, shared demo password adds-demo-2026.</p>
+        <p class="hint">Test accounts: demo1@adds-demo.invalid to demo5@adds-demo.invalid, shared password adds-demo-2026.</p>
       </div>
     </form>
     <form class="card" id="register" autocomplete="on">
@@ -30,7 +30,7 @@
         <label class="f" for="r-pass">Password (8 to 72 characters)</label><input class="in mb" id="r-pass" type="password" minlength="8" autocomplete="new-password" required>
         <div id="r-msg"></div>
         <button class="btn btn-dark mt" type="submit">Create account</button>
-        <p class="hint">This is a demo: use a made-up email; nothing is sent.</p>
+        <p class="hint">Nothing is sent to this email or mobile number.</p>
       </div>
     </form>
   </section>
@@ -40,13 +40,14 @@
       <div class="card-b" id="profile"></div>
     </div>
     <div class="card">
-      <div class="card-h"><b>Aadhaar verification (simulated)</b><span id="aadhaar-pill"></span></div>
+      <div class="card-h"><b>Aadhaar verification</b><span id="aadhaar-pill"></span></div>
       <div class="card-b">
-        <p class="notice">This screen is a simulation. ADDS never asks for, stores or checks an Aadhaar number. Pressing the button only sets a demo flag on your account. Tatkal booking needs this flag.</p>
-        <label class="chk row mt"><input type="checkbox" id="consent"> I understand this is a simulated verification for a demo.</label>
+        <p class="notice" id="aadhaar-notice">Simulated. Do not enter real card, bank, Aadhaar or phone details.</p>
+        <p class="hint mt">ADDS never asks for, stores or checks an Aadhaar number. The button only sets a flag on your account. Tatkal booking needs this flag.</p>
+        <label class="chk row mt"><input type="checkbox" id="consent"> I understand this verification is simulated.</label>
         <div id="a-msg" class="mt"></div>
-        <div class="row mt"><button class="btn btn-primary" type="button" id="verify">Verify Aadhaar (simulated)</button>
-          <button class="btn btn-ghost" type="button" id="unverify">Remove demo verification</button></div>
+        <div class="row mt"><button class="btn btn-primary" type="button" id="verify">Verify Aadhaar</button>
+          <button class="btn btn-ghost" type="button" id="unverify">Remove verification</button></div>
       </div>
     </div>
   </section>
@@ -61,7 +62,7 @@
     $('signed-in').classList.toggle('hidden', !user);
     if (!user) return;
     $('profile').innerHTML = '<p><b>' + ADDS.esc(user.name) + '</b><br>' + ADDS.esc(user.email) + '</p><a class="btn btn-ghost" href="/bookings.html">My bookings</a>';
-    $('aadhaar-pill').innerHTML = user.aadhaarVerified ? '<span class="pill ok">Demo-verified</span>' : '<span class="pill">Not verified</span>';
+    $('aadhaar-pill').innerHTML = user.aadhaarVerified ? '<span class="pill ok">Verified</span>' : '<span class="pill">Not verified</span>';
     $('verify').disabled = user.aadhaarVerified;
     $('unverify').disabled = !user.aadhaarVerified;
   }
@@ -84,7 +85,7 @@
     const r = await ADDS.api('POST', '/api/me/aadhaar-demo-verify', { verified: v });
     if (!r.ok) { ADDS.showError($('a-msg'), r); return; }
     user = r.data;
-    $('a-msg').innerHTML = '<div class="okbox">' + (v ? 'Demo verification set. You can now book Tatkal.' : 'Demo verification removed.') + '</div>';
+    $('a-msg').innerHTML = '<div class="okbox">' + (v ? 'Verification set. You can now book Tatkal.' : 'Verification removed.') + '</div>';
     await ADDS.refreshMe();
     show();
   }

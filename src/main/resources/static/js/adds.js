@@ -13,7 +13,7 @@ const ADDS = (() => {
   };
   const BERTH_NAMES = { LB: 'Lower', MB: 'Middle', UB: 'Upper', SL: 'Side Lower', SU: 'Side Upper',
     WS: 'Window', MS: 'Middle', AS: 'Aisle', NONE: 'No Preference' };
-  const FOOTER = 'ADDS is a student demonstration project. Payments are simulated. No real tickets are issued.';
+  const FOOTER = 'ADDS is a student project with synthetic data. Payments, Aadhaar and OTP are simulated.';
 
   let me = null;
   let serverOffsetMs = 0;
@@ -74,22 +74,20 @@ const ADDS = (() => {
   }
   function showError(el, r) { el.innerHTML = '<div class="err">' + esc(typeof r === 'string' ? r : errText(r)) + '</div>'; }
 
-  /* Header, demo strip and footer are injected so every page carries the demo notice. */
+  /* Header and footer are injected so every page carries the same chrome and the one-line footer. */
   function chrome(active) {
     const head = document.createElement('div');
     head.innerHTML =
-      '<div class="demo-strip" role="note"><div class="wrap"><b>Demo:</b> synthetic trains and fares, simulated payment, ' +
-      'simulated Aadhaar and OTP. Nothing here is a real ticket.</div></div>' +
       '<header class="topbar"><div class="wrap">' +
       '<a class="logo" href="/index.html" aria-label="ADDS home"><span class="logo-mark" aria-hidden="true">ADDS</span>' +
-      '<span>ADDS<small>Railway reservation demo</small></span></a>' +
+      '<span>ADDS</span></a>' +
       '<span class="clock" id="adds-clock" title="Server time (Asia/Kolkata)"></span>' +
       '<nav class="nav" aria-label="Main">' +
       '<a href="/index.html" data-k="home">Trains</a>' +
       '<a href="/bookings.html" data-k="bookings">My Bookings</a>' +
       '<a href="/index.html#pnr" data-k="pnr">PNR Status</a>' +
       '<a href="/account.html" data-k="account">My Account</a>' +
-      '<a href="/admin.html" data-k="admin">Admin (demo)</a>' +
+      '<a href="/admin.html" data-k="admin">Admin</a>' +
       '<span class="who" id="adds-who"></span>' +
       '<button class="btn-nav" id="adds-auth" type="button">Login / Register</button>' +
       '</nav></div></header>';
@@ -97,10 +95,8 @@ const ADDS = (() => {
     const a = head.querySelector('[data-k="' + active + '"]');
     if (a) a.classList.add('active');
     const foot = document.createElement('footer');
-    foot.className = 'demo';
-    foot.innerHTML = '<div class="wrap"><b>' + esc(FOOTER) + '</b><br>ADDS is not affiliated with any railway or ticketing ' +
-      'operator. Stations come from a public 2016 dataset; trains, timetables, fares and berths are synthetic. ' +
-      'Rules are a demo configuration and some are marked "to be verified".</div>';
+    foot.className = 'site';
+    foot.innerHTML = '<div class="wrap">' + esc(FOOTER) + '</div>';
     document.body.append(foot);
     modalSetup();
     document.getElementById('adds-auth').addEventListener('click', async () => {
@@ -142,7 +138,7 @@ const ADDS = (() => {
     const w = document.getElementById('adds-who');
     const b = document.getElementById('adds-auth');
     if (!w || !b) return;
-    w.textContent = me ? 'Welcome ' + me.name + (me.aadhaarVerified ? ' (Aadhaar demo-verified)' : '') : '';
+    w.textContent = me ? 'Welcome ' + me.name + (me.aadhaarVerified ? ' (Aadhaar verified)' : '') : '';
     b.textContent = me ? 'Logout' : 'Login / Register';
   }
 
@@ -160,7 +156,7 @@ const ADDS = (() => {
       '<label class="f" for="lg-pass">Password</label><input class="in" id="lg-pass" type="password" autocomplete="current-password" required>' +
       '<div id="lg-msg"></div>' +
       '<button class="btn btn-primary" style="width:100%" type="submit">SIGN IN</button>' +
-      '<p class="hint">Demo accounts: demo1@adds-demo.invalid ... demo5@adds-demo.invalid, password adds-demo-2026. ' +
+      '<p class="hint">Test accounts: demo1@adds-demo.invalid ... demo5@adds-demo.invalid, password adds-demo-2026. ' +
       'New here? <a href="/account.html#register">Register</a>.</p></form></div>';
     document.body.append(m);
     m.querySelector('[data-x]').addEventListener('click', () => closeLogin(null));

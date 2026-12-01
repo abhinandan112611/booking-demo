@@ -196,7 +196,7 @@ The Scenario 1 evidence is from the team's first laptop (Java 21.0.12.1).
 | R20 | Chosen-berth race: two users pick the same berth at the same instant, 20 rounds; plus 10 rounds of overlapping 2-berth sets | exactly one winner, other 409 SEAT_TAKEN with no partial hold, invariant 0 | 30 of 30 rounds; 4 winners paid; invariant 0 | r20-seat-race-20261201-163133.log | PASS |
 | Seats | Chosen berths: 400 for a berth of another quota/class/run or a bad shape, 409 + no partial hold when one berth of the set is taken, booked in passenger order | as stated | 6 integration tests + 5 unit tests | SeatSelectionTest, BookingValidatorTest | PASS |
 | Repeat | R11, R12 (200 users), R13, R15, R16, 100 times each, reset before every iteration | 100 of 100 | 100 of 100 for each; invariant 0 in 100 of 100 iterations | repeat-runner-100-20261201-140842.log | PASS (**measured**) |
-| API | curl probes, success and error cases | statuses as expected | phase5: 27 OK, phase6: 19 OK, phase7: 16 OK, phase8: 26 OK, step12a seat selection: 22 OK | phase5..8-*-probes-*.log, step12a-seat-selection-probes-20261201-163313.log | PASS |
+| API | curl probes, success and error cases | statuses as expected | phase5: 27 OK, phase6: 19 OK, phase7: 16 OK, phase8: 26 OK, step12a seat selection: 22 OK, step12b wording (curl + headless Edge): 39 OK | phase5..8-*-probes-*.log, step12a-seat-selection-probes-20261201-163313.log, step12b-wording-probes-20261201-164403.log | PASS |
 
 The old 5 Nov run with 1000 raw connections (`scenario2-large-20261105-152837.log`: 1 success, 249 rejected,
 750 CONN-08001, invariant held) is kept as honest evidence of the failure mode that the bounded pool removes (R17).
@@ -239,7 +239,11 @@ measurements, not benchmarks.
 
 ## Disclosures and limitations
 
-- This is a demo. A ticket page says "DEMO - not a valid travel document". Every page carries the footer.
+- This is a demo. Every page carries a one-line footer: "ADDS is a student project with synthetic data. Payments,
+  Aadhaar and OTP are simulated." The payment, Aadhaar-verify and OTP screens say "Simulated. Do not enter real
+  card, bank, Aadhaar or phone details." The ticket card says "Not a valid travel document" (the API still returns
+  the notice "DEMO - not a valid travel document"). The yellow top-of-page demo banner, the "Railway reservation
+  demo" tagline and the "(demo)" labels in titles and navigation were removed in Step 12b at the user's request.
 - The station list is from 2016 and is not an official or current list.
 - Rules are a demo configuration (rules as of 25 Nov 2026), and many are marked "to be verified".
 - The load tests call the service layer, not HTTP. The HTTP layer is covered by curl probes only.

@@ -292,6 +292,48 @@ public class ReservationRepository {
         }
     }
 
+    /**
+     * Engine CANCEL pattern for one passenger (booking.BookingService CANCEL_BOOKING plus the reservation and
+     * refund columns): only a CONFIRMED row of this user and reservation is changed. 0 rows = nothing to cancel.
+     */
+    public int cancelBooking(Connection c, int bookingId, int slotId, int userId, int reservationId,
+                             BigDecimal refund) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "UPDATE bookings SET status = 'CANCELLED', cancelled_at = now(), refund_amount = ? "
+              + "WHERE id = ? AND slot_id = ? AND user_id = ? AND reservation_id = ? AND status = 'CONFIRMED'")) {
+            ps.setBigDecimal(1, refund);
+            ps.setInt(2, bookingId);
+            ps.setInt(3, slotId);
+            ps.setInt(4, userId);
+            ps.setInt(5, reservationId);
+            return ps.executeUpdate();
+        }
+    }
+
+    /** Engine FREE_SLOT, verbatim. */
+    public void freeSlot(Connection c, int slotId) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("UPDATE slots SET status = 'AVAILABLE' WHERE id = ?")) {
+            ps.setInt(1, slotId);
+            ps.executeUpdate();
+        }
+    }
+
+    /** Sets the reservation status from its remaining CONFIRMED passengers; returns the new status. */
+    public String refreshReservationStatus(Connection c, int reservationId) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "UPDATE reservations r SET status = CASE WHEN x.left_ = 0 THEN 'CANCELLED' ELSE 'PARTIALLY_CANCELLED' END, "
+              + "cancelled_at = CASE WHEN x.left_ = 0 THEN now() ELSE r.cancelled_at END "
+              + "FROM (SELECT count(*) FILTER (WHERE status = 'CONFIRMED') AS left_ FROM bookings WHERE reservation_id = ?) x "
+              + "WHERE r.id = ? RETURNING r.status")) {
+            ps.setInt(1, reservationId);
+            ps.setInt(2, reservationId);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getString(1);
+            }
+        }
+    }
+
     private static final String RESERVATION_SELECT =
         "SELECT r.id, r.pnr, r.user_id, r.run_id, r.class_code, r.quota, r.status, r.base_fare, r.tatkal_charge, "
       + "r.total_fare, r.created_at, r.cancelled_at, t.train_no, t.name, fs.code, fs.name, ts.code, ts.name, "

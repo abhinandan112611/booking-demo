@@ -1,6 +1,8 @@
 package booking.web;
 
 import booking.railway.AuthService;
+import booking.railway.CancellationService;
+import org.springframework.web.bind.annotation.RequestParam;
 import booking.railway.CurrentUser;
 import booking.railway.ReservationService;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -22,10 +24,12 @@ public class ReservationController {
 
     private final AuthService auth;
     private final ReservationService reservations;
+    private final CancellationService cancellations;
 
-    public ReservationController(AuthService auth, ReservationService reservations) {
+    public ReservationController(AuthService auth, ReservationService reservations, CancellationService cancellations) {
         this.auth = auth;
         this.reservations = reservations;
+        this.cancellations = cancellations;
     }
 
     @PostMapping("/api/reservations/hold")
@@ -51,6 +55,21 @@ public class ReservationController {
     public List<Map<String, Object>> history(@CookieValue(name = AuthService.COOKIE, required = false) String token)
             throws SQLException {
         return reservations.history(auth.requireUser(token));
+    }
+
+    @GetMapping("/api/reservations/{pnr}/refund-preview")
+    public Map<String, Object> refundPreview(@CookieValue(name = AuthService.COOKIE, required = false) String token,
+                                             @PathVariable("pnr") String pnr,
+                                             @RequestParam(name = "bookingIds", required = false) List<Integer> bookingIds)
+            throws SQLException {
+        return cancellations.preview(auth.requireUser(token), pnr, bookingIds);
+    }
+
+    @PostMapping("/api/reservations/{pnr}/cancel")
+    public Map<String, Object> cancel(@CookieValue(name = AuthService.COOKIE, required = false) String token,
+                                      @PathVariable("pnr") String pnr,
+                                      @RequestBody(required = false) CancellationService.CancelRequest body) throws SQLException {
+        return cancellations.cancel(auth.requireUser(token), pnr, body == null ? null : body.bookingIds());
     }
 
     @GetMapping("/api/pnr/{pnr}")

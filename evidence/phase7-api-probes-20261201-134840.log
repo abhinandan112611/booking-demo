@@ -1,0 +1,54 @@
+ADDS Phase 7 API probes (curl), app on addsdb_test, 2026-12-01T13:48:40Z. Bodies cut to 600 chars.
+[health] GET /api/health -> 200
+{"status":"UP","db":"UP","select1":1,"database":"addsdb_test","session":{"TimeZone":"Asia/Kolkata","lock_timeout":"2s","statement_timeout":"5s","idle_in_transaction_session_timeout":"10s"},"requestId":"b31e3392-0ed7-4826-a402-ca2a157f1c77"}
+  CHECK health: expected 200, got 200 -> OK
+  CHECK database is addsdb_test -> OK
+[login] POST /api/auth/login -> 200
+{"id":5,"name":"Demo Account 5","email":"demo5@adds-demo.invalid","aadhaarVerified":false}
+  CHECK demo5 login: expected 200, got 200 -> OK
+[hold] POST /api/reservations/hold -> 201
+{"to":"PNBE","fare":{"note":"Demo fare formula, not an official fare.","total":3444.00,"totalGst":164.00,"totalBase":3280.00,"passengers":2,"perPassenger":{"gst":82.00,"total":1722.00,"baseFare":1640.00,"tatkalCharge":0.00},"totalTatkalCharge":0.00},"from":"NDLS","quota":"GENERAL","runId":17,"state":"PENDING","berths":[{"berth":1,"coach":"B1","berthType":"LB","passenger":"Asha Rao"},{"berth":2,"coach":"B1","berthType":"MB","passenger":"Ravi Kumar"}],"arrival":"2026-12-13T10:00:00","draftId":"d25d824c-04f4-4bb7-857a-6b55a499de00","trainNo":"ADX01","classCode":"3A","departure":"2026-12-12T20:00:
+  CHECK hold 2: expected 201, got 201 -> OK
+[pay] POST /api/reservations/d25d824c-04f4-4bb7-857a-6b55a499de00/pay -> 200
+{"pnr":"1000000011","state":"PAID","status":"CONFIRMED","draftId":"d25d824c-04f4-4bb7-857a-6b55a499de00","message":"Simulated payment successful. DEMO - not a valid travel document.","totalFare":3444.00,"passengers":2}
+  CHECK pay: expected 200, got 200 -> OK
+[pnr] GET /api/pnr/1000000011 -> 200
+{"pnr":"1000000011","status":"CONFIRMED","trainNo":"ADX01","trainName":"ADDS Express 1","from":"NDLS","fromName":"NEW DELHI","to":"PNBE","toName":"PATNA JN","classCode":"3A","quota":"GENERAL","departureFromOrigin":"2026-12-12T20:00:00","baseFare":3280.00,"tatkalCharge":0.00,"totalFare":3444.00,"bookedAt":"2026-12-01T19:18:41.507346","cancelledAt":null,"passengers":[{"bookingId":30,"name":"Asha Rao","age":34,"gender":"F","coach":"B1","berth":1,"berthType":"LB","status":"CONFIRMED","fareShare":1722.00,"refundAmount":null},{"bookingId":31,"name":"Ravi Kumar","age":40,"gender":"M","coach":"B1","be
+  CHECK pnr: expected 200, got 200 -> OK
+  PNR=1000000011 first bookingId=30
+[preview] GET /api/reservations/1000000011/refund-preview -> 200
+{"pnr":"1000000011","quota":"GENERAL","classCode":"3A","departureFromOrigin":"2026-12-12T20:00:00","cancelTime":"2026-12-01T19:18:41.812583","passengers":[{"bookingId":30,"name":"Asha Rao","fare":1722.00,"deduction":180.00,"refund":1542.00,"slab":"FLAT"},{"bookingId":31,"name":"Ravi Kumar","fare":1722.00,"deduction":180.00,"refund":1542.00,"slab":"FLAT"}],"refundTotal":3084.00,"note":"Refund rules are a demo configuration (rules as of 25 Nov 2026, to be verified). No real money moves.","preview":true}
+  CHECK refund preview all: expected 200, got 200 -> OK
+[preview-one] GET /api/reservations/1000000011/refund-preview?bookingIds=30 -> 200
+{"pnr":"1000000011","quota":"GENERAL","classCode":"3A","departureFromOrigin":"2026-12-12T20:00:00","cancelTime":"2026-12-01T19:18:41.926451","passengers":[{"bookingId":30,"name":"Asha Rao","fare":1722.00,"deduction":180.00,"refund":1542.00,"slab":"FLAT"}],"refundTotal":1542.00,"note":"Refund rules are a demo configuration (rules as of 25 Nov 2026, to be verified). No real money moves.","preview":true}
+  CHECK refund preview one passenger: expected 200, got 200 -> OK
+[cancel-one] POST /api/reservations/1000000011/cancel -> 200
+{"pnr":"1000000011","quota":"GENERAL","classCode":"3A","departureFromOrigin":"2026-12-12T20:00:00","cancelTime":"2026-12-01T19:18:42.034283","passengers":[{"bookingId":30,"name":"Asha Rao","fare":1722.00,"deduction":180.00,"refund":1542.00,"slab":"FLAT"}],"refundTotal":1542.00,"note":"Refund rules are a demo configuration (rules as of 25 Nov 2026, to be verified). No real money moves.","preview":false,"reservationStatus":"PARTIALLY_CANCELLED"}
+  CHECK cancel one passenger: expected 200, got 200 -> OK
+[cancel-one-again] POST /api/reservations/1000000011/cancel -> 409
+{"status":409,"error":"NOTHING_TO_CANCEL","message":"No confirmed passenger to cancel.","requestId":"78083d1d-33ca-4a20-bc0c-1006136d5718"}
+  CHECK cancel same passenger again: expected 409, got 409 -> OK
+[cancel-rest] POST /api/reservations/1000000011/cancel -> 200
+{"pnr":"1000000011","quota":"GENERAL","classCode":"3A","departureFromOrigin":"2026-12-12T20:00:00","cancelTime":"2026-12-01T19:18:42.288575","passengers":[{"bookingId":31,"name":"Ravi Kumar","fare":1722.00,"deduction":180.00,"refund":1542.00,"slab":"FLAT"}],"refundTotal":1542.00,"note":"Refund rules are a demo configuration (rules as of 25 Nov 2026, to be verified). No real money moves.","preview":false,"reservationStatus":"CANCELLED"}
+  CHECK cancel the rest: expected 200, got 200 -> OK
+[cancel-all-again] POST /api/reservations/1000000011/cancel -> 409
+{"status":409,"error":"NOTHING_TO_CANCEL","message":"No confirmed passenger to cancel.","requestId":"6728a08e-fff1-4b65-8236-6fc5d5ab2217"}
+  CHECK cancel when nothing confirmed: expected 409, got 409 -> OK
+[pnr-after] GET /api/pnr/1000000011 -> 200
+{"pnr":"1000000011","status":"CANCELLED","trainNo":"ADX01","trainName":"ADDS Express 1","from":"NDLS","fromName":"NEW DELHI","to":"PNBE","toName":"PATNA JN","classCode":"3A","quota":"GENERAL","departureFromOrigin":"2026-12-12T20:00:00","baseFare":3280.00,"tatkalCharge":0.00,"totalFare":3444.00,"bookedAt":"2026-12-01T19:18:41.507346","cancelledAt":"2026-12-01T19:18:42.288575","passengers":[{"bookingId":30,"name":"Asha Rao","age":34,"gender":"F","coach":"B1","berth":1,"berthType":"LB","status":"CANCELLED","fareShare":1722.00,"refundAmount":1542.00},{"bookingId":31,"name":"Ravi Kumar","age":40,"g
+  CHECK pnr after cancel: expected 200, got 200 -> OK
+  CHECK reservation status CANCELLED -> OK
+[preview-unknown] GET /api/reservations/9999999999/refund-preview -> 404
+{"status":404,"error":"NOT_FOUND","message":"PNR not found.","requestId":"f84c9b0d-92ae-46d3-bd3d-d6df421d79e7"}
+  CHECK preview unknown pnr: expected 404, got 404 -> OK
+[cancel-bad] POST /api/reservations/12ab/cancel -> 400
+{"status":400,"error":"PNR_INVALID","message":"PNR is 10 digits.","requestId":"8a2098c2-3d98-41d6-845c-4f77411c6cd9"}
+  CHECK cancel bad pnr: expected 400, got 400 -> OK
+[logout] POST /api/auth/logout -> 204
+
+  CHECK logout: expected 204, got 204 -> OK
+[cancel-anon] POST /api/reservations/1000000011/cancel -> 401
+{"status":401,"error":"UNAUTHENTICATED","message":"Please log in.","requestId":"44c5703e-1c5b-4b73-a2c8-6a9543744ba6"}
+  CHECK cancel without session: expected 401, got 401 -> OK
+SUMMARY: checks OK=16 MISMATCH=0
+RESULT: PASS (every status as expected)

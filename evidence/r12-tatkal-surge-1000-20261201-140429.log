@@ -1,0 +1,10 @@
+[2026-12-01T14:04:29.388780200Z] Environment: Windows 11, Java 21.0.13, database addsdb_test
+[2026-12-01T14:04:29.698642700Z] R12 Tatkal surge (service layer, not HTTP): N=1000 users, 1 berth each, run=80 ADX02 SL TATKAL NDLS->BPL, M=126 Tatkal berths free; pool size=30 connection timeout=3000 ms; holders pay SUCCESS with the demo OTP; heap used 13 MB of max 1886 MB
+[2026-12-01T14:04:33.015202400Z] counts: held=126 confirmed=126 hold_409=852 hold_503=22 pay_409=0 pay_503=0 other=0
+[2026-12-01T14:04:33.020732800Z] confirmed Tatkal rows in DB=126 (M=126); every request answered: 1000 of 1000
+[2026-12-01T14:04:33.022733800Z] total duration=3277 ms (gate release to last user finished)
+[2026-12-01T14:04:33.027746800Z] hold: n=1000 p50=2148.2 ms p95=3021.2 ms p99=3133.1 ms max=3179.9 ms
+[2026-12-01T14:04:33.027746800Z] pay: n=126 p50=1946.0 ms p95=2390.3 ms p99=2518.2 ms max=2530.3 ms
+[2026-12-01T14:04:33.028745400Z] after run: heap used 72 MB of max 1886 MB
+[2026-12-01T14:04:33.059837300Z] INVARIANT: berths with more than one CONFIRMED booking = 0 (0 rows: PASS)
+[2026-12-01T14:04:33.060834300Z] RESULT: PASS - Tatkal surge N=1000: confirmed=126 of M=126 (503s present: confirmed <= M is what can be expected), other=0

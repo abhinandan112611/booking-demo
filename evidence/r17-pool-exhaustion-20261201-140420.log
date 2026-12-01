@@ -1,0 +1,8 @@
+[2026-12-01T14:04:20.096326Z] Environment: Windows 11, Java 21.0.13, database addsdb_test
+[2026-12-01T14:04:20.403932800Z] R17 pool exhaustion (service layer): 300 simultaneous holds of 1 SL GENERAL berth (free=306) through a pool of 5 connections with a 250 ms connection timeout
+[2026-12-01T14:04:21.094044800Z] counts: held=19 409=0 503=281 other=0
+[2026-12-01T14:04:21.101048Z] data check: berths held now=19, berths in PENDING drafts=19, free before=306 after=287 (free before - held = 287)
+[2026-12-01T14:04:21.109118300Z] duration=584 ms; hold: n=300 p50=309.0 ms p95=503.0 ms p99=544.8 ms max=577.7 ms
+[2026-12-01T14:04:21.110121200Z] Old failure mode (5 Nov, 1000 raw connections: 750 x CONN-08001) cannot occur here: requests wait for one of 5 pooled connections and get a bounded 503 after 250 ms instead.
+[2026-12-01T14:04:21.113044800Z] INVARIANT: berths with more than one CONFIRMED booking = 0 (0 rows: PASS)
+[2026-12-01T14:04:21.113044800Z] RESULT: PASS - bounded 503s, every request answered, holds consistent with drafts, other=0

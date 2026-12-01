@@ -1,0 +1,12 @@
+[2026-12-01T14:04:41.458875100Z] Environment: Windows 11, Java 21.0.13, database addsdb_test
+[2026-12-01T14:04:41.773437600Z] R18 load test (SERVICE LAYER, not HTTP; no BCrypt login in the path): N=100 users, each: search, hold 1-2 GENERAL berths (3 trains x 3 dates x SL/3A/2A, capacity 4275 berths), then 90% pay SUCCESS, 5% simulated FAILURE, 5% never pay (held-but-not-paid). Pool size=30, connection timeout=3000 ms. Start gate: CountDownLatch, one virtual thread per user. heap used 14 MB of max 1886 MB
+[2026-12-01T14:04:43.328642800Z] counts: users=100 confirmed=91 held_not_paid=4 pay_failed_simulated=5 rejected_409=0 (hold 0, pay 0) busy_503=0 (search 0, hold 0, pay 0) other=0
+[2026-12-01T14:04:43.334650300Z] database: reservations=91 confirmed booking rows=142 (berths confirmed by the users' answers=142)
+[2026-12-01T14:04:43.335649500Z] total duration=1525 ms (gate release to last user finished); measured on this laptop, not a benchmark
+[2026-12-01T14:04:43.341744300Z] latency search: n=100 p50=330.4 ms p95=1004.4 ms p99=1187.4 ms max=1423.7 ms
+[2026-12-01T14:04:43.342170400Z] latency hold: n=100 p50=449.5 ms p95=918.8 ms p99=997.9 ms max=1131.0 ms
+[2026-12-01T14:04:43.342170400Z] latency pay: n=96 p50=237.3 ms p95=627.9 ms p99=719.4 ms max=719.4 ms
+[2026-12-01T14:04:43.343177300Z] latency ALL: n=296 p50=344.2 ms p95=918.3 ms p99=1173.2 ms max=1423.7 ms
+[2026-12-01T14:04:43.343177300Z] after run: heap used 51 MB of max 1886 MB
+[2026-12-01T14:04:43.349711400Z] INVARIANT: berths with more than one CONFIRMED booking = 0 (0 rows: PASS)
+[2026-12-01T14:04:43.349711400Z] RESULT: PASS - N=100: invariant held, other=0, 503=0

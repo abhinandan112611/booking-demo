@@ -42,8 +42,18 @@ public class ReservationService {
     private static final Pattern KEY = Pattern.compile("^[A-Za-z0-9-]{8,64}$");
     public static final String DEMO_OTP = "123456";
 
+    /**
+     * seats = null: auto-assign (berth preference first, then any berth, SKIP LOCKED). seats given: exactly
+     * these berths, seats[i] for passengers[i], held all-or-nothing through the engine HOLD (Step 12a).
+     */
     public record HoldRequest(Integer runId, String classCode, String quota, String from, String to,
-                              List<BookingValidator.Passenger> passengers) {
+                              List<BookingValidator.Passenger> passengers, List<BookingValidator.SeatChoice> seats) {
+
+        /** Auto-assign request (no chosen berths). */
+        public HoldRequest(Integer runId, String classCode, String quota, String from, String to,
+                           List<BookingValidator.Passenger> passengers) {
+            this(runId, classCode, quota, from, to, passengers, null);
+        }
     }
 
     public record PayRequest(String outcome, String otp) {
@@ -103,7 +113,10 @@ public class ReservationService {
         }
         RuleConfig rules = rulesProvider.get();
         BookingValidator validator = new BookingValidator(rules);
-        List<String> errors = validator.validate(req.classCode(), req.quota(), req.passengers());
+        List<String> errors = new ArrayList<>(validator.validate(req.classCode(), req.quota(), req.passengers()));
+        if (req.seats() != null) {
+            errors.addAll(validator.validateSeats(req.seats(), req.passengers() == null ? 0 : req.passengers().size()));
+        }
         if (!errors.isEmpty()) {
             throw new ApiException(400, "VALIDATION_FAILED", "Please correct the highlighted fields.",
                     Map.of("errors", errors));
@@ -131,6 +144,7 @@ public class ReservationService {
                 throw ApiException.forbidden("MONTHLY_LIMIT", "Monthly ticket limit reached.");
             }
             FareCalculator.Fare per = new FareCalculator(rules).perPassenger(req.classCode(), quota, Math.max(1, leg.distanceKm()));
+            List<Berth> chosen = req.seats() == null ? null : resolveSeats(c, leg, req, quota);
 
             c.setAutoCommit(false);
             try {
@@ -139,9 +153,27 @@ public class ReservationService {
                     return replay(c, idemKey, user.id(), "hold");
                 }
                 Savepoint sp = c.setSavepoint("alloc");
-                Berth[] assigned = allocate(c, user.id(), leg, req, quota, n);
+                Berth[] assigned;
+                Berth taken = null;
+                if (chosen == null) {
+                    assigned = allocate(c, user.id(), leg, req, quota, n);
+                } else {
+                    taken = holdChosen(c, user.id(), chosen);
+                    assigned = taken == null ? chosen.toArray(new Berth[0]) : null;
+                }
                 ApiResult result;
-                if (assigned == null) {
+                if (taken != null) {
+                    c.rollback(sp);   // all-or-nothing: no partial hold of the other chosen berths stays
+                    Map<String, Object> e = new LinkedHashMap<>();
+                    e.put("status", 409);
+                    e.put("error", "SEAT_TAKEN");
+                    e.put("message", "Berth " + taken.coachNo() + "-" + taken.berthNo()
+                            + " was just taken by someone else. Nothing was held. Please pick again from the refreshed map.");
+                    e.put("taken", List.of(Map.of("coach", taken.coachNo(), "berth", taken.berthNo())));
+                    result = new ApiResult(409, json.valueToTree(e));
+                    log.info("event=SEAT_TAKEN user_id={} run_id={} class={} quota={} n={} berth={}-{} elapsed_ms={}",
+                            user.id(), leg.runId(), req.classCode(), quota, n, taken.coachNo(), taken.berthNo(), ms(t0));
+                } else if (assigned == null) {
                     c.rollback(sp);   // nothing stays held
                     result = error(409, "UNAVAILABLE", "Not enough berths free right now. Availability changes; you may try again.");
                     log.info("event=HOLD_REFUSED user_id={} run_id={} class={} quota={} n={} elapsed_ms={}",
@@ -238,6 +270,46 @@ public class ReservationService {
             }
         }
         return assigned;
+    }
+
+    /**
+     * Step 12a, server-side check: every chosen berth must be a berth of this train run, class and quota.
+     * Plain reads before the transaction; anything else is 400. Free or not is NOT decided here.
+     */
+    private List<Berth> resolveSeats(Connection c, RunRepository.Leg leg, HoldRequest req, Quota quota) throws SQLException {
+        List<Berth> out = new ArrayList<>();
+        List<String> bad = new ArrayList<>();
+        for (BookingValidator.SeatChoice s : req.seats()) {
+            Optional<ReservationRepository.Berth> b = repo.findBerth(c, leg.trainId(), leg.runId(), req.classCode(),
+                    quota.name(), s.coach(), s.berth());
+            if (b.isPresent()) {
+                out.add(toBerth(b.get()));
+            } else {
+                bad.add(s.coach() + "-" + s.berth());
+            }
+        }
+        if (!bad.isEmpty()) {
+            throw new ApiException(400, "SEAT_INVALID", "Berth " + String.join(", ", bad) + " is not a " + req.classCode()
+                    + " " + quota.name() + " berth on this train run.", Map.of("invalid", bad));
+        }
+        return out;
+    }
+
+    /**
+     * Holds the chosen berths inside the caller's transaction with the engine HOLD (one conditional UPDATE
+     * per berth, unchanged), in ascending slot id so two requests never wait on each other in a cycle.
+     * Returns null when all were held, otherwise the first berth that was not free (the caller rolls back
+     * to its savepoint, so no partial hold remains).
+     */
+    private Berth holdChosen(Connection c, int userId, List<Berth> chosen) throws SQLException {
+        List<Berth> ordered = new ArrayList<>(chosen);
+        ordered.sort((a, b) -> Integer.compare(a.slotId(), b.slotId()));
+        for (Berth b : ordered) {
+            if (engine.requestHold(c, b.slotId(), userId, holdSeconds) != booking.Outcome.HELD) {
+                return b;
+            }
+        }
+        return null;
     }
 
     private static Berth toBerth(ReservationRepository.Berth b) {

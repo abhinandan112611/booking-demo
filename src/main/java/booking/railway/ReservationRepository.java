@@ -88,6 +88,28 @@ public class ReservationRepository {
         }
     }
 
+    /**
+     * Step 12a: looks up one chosen berth of this train run, class and quota. A plain read, no lock, never
+     * decides availability (the engine HOLD does). Empty when the berth is not part of that run/class/quota.
+     */
+    public Optional<Berth> findBerth(Connection c, int trainId, int runId, String classCode, String quota,
+                                     String coachNo, int berthNo) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT id, coach_no, berth_no, berth_type FROM slots WHERE resource_id = ? AND run_id = ? "
+              + "AND class_code = ? AND quota = ? AND coach_no = ? AND berth_no = ?")) {
+            ps.setInt(1, trainId);
+            ps.setInt(2, runId);
+            ps.setString(3, classCode);
+            ps.setString(4, quota);
+            ps.setString(5, coachNo);
+            ps.setInt(6, berthNo);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(new Berth(rs.getInt(1), rs.getString(2), rs.getInt(3), rs.getString(4)))
+                        : Optional.empty();
+            }
+        }
+    }
+
     /** Claims an idempotency key. False if the key already exists (waits while another transaction holds it). */
     public boolean claimKey(Connection c, String key, int userId, String endpoint) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement(

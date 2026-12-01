@@ -128,6 +128,48 @@ public class SearchService {
         }
     }
 
+    /**
+     * Coach/berth map for one run, class and quota (GET /api/runs/{id}/berths, Step 12a). Read-only view:
+     * each berth AVAILABLE or TAKEN at the instant of the read. Choosing a berth here reserves nothing.
+     */
+    public Map<String, Object> berthMap(int runId, String classCode, String quotaText) throws SQLException {
+        if (classCode == null || !RailClasses.ALL.contains(classCode)) {
+            throw ApiException.badRequest("CLASS_INVALID", "Unknown class.");
+        }
+        Quota quota = parseQuota(quotaText == null ? "GENERAL" : quotaText);
+        try (Connection c = dataSource.getConnection()) {
+            if (!runs.runExists(c, runId)) {
+                throw ApiException.notFound("Train run");
+            }
+            if (runs.classes(c, runId).stream().noneMatch(rc -> rc.classCode().equals(classCode))) {
+                throw ApiException.notFound("Class on this run");
+            }
+            Map<String, List<Map<String, Object>>> coaches = new java.util.LinkedHashMap<>();
+            int free = 0;
+            for (RunRepository.MapBerth b : runs.berthMap(c, runId, classCode, quota.name())) {
+                Map<String, Object> m = new java.util.LinkedHashMap<>();
+                m.put("berth", b.berthNo());
+                m.put("type", b.berthType());
+                m.put("status", b.available() ? "AVAILABLE" : "TAKEN");
+                coaches.computeIfAbsent(b.coachNo(), k -> new ArrayList<>()).add(m);
+                if (b.available()) {
+                    free++;
+                }
+            }
+            List<Map<String, Object>> list = new ArrayList<>();
+            coaches.forEach((coach, berths) -> list.add(Map.of("coach", coach, "berths", berths)));
+            Map<String, Object> out = new java.util.LinkedHashMap<>();
+            out.put("runId", runId);
+            out.put("classCode", classCode);
+            out.put("quota", quota.name());
+            out.put("serverTime", DbClock.now(c));
+            out.put("available", free);
+            out.put("note", "Shown as of now; another user may take a berth before you hold it.");
+            out.put("coaches", list);
+            return out;
+        }
+    }
+
     private static ClassOffer offer(String cls, Quota quota, RunRepository.Leg leg, Map<String, Integer> avail,
                                     boolean override, LocalDateTime now, FareCalculator fares, BookingWindow window) {
         BookingWindow.Result w = window.evaluateWithDemoOverride(now, cls, quota, leg.departureFromOrigin(), override);

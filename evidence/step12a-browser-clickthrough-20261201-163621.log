@@ -1,0 +1,38 @@
+ADDS Step 12a browser click-through: headless Microsoft Edge driven over the DevTools protocol (scratchpad Cdp.java), app on addsdb_test, demo profile, 2026-12-01T16:36:21Z.
+Run ADX01 2026-12-24 (run id 29), SL GENERAL, user demo3; a second user (demo5) takes S1-11 over HTTP between pick and Continue.
+Steps file:
+  | nav http://localhost:8080/account.html
+  | eval fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'demo3@adds-demo.invalid',password:'adds-demo-2026'})}).then(r=>'login '+r.status)
+  | nav http://localhost:8080/book.html?run=29&class=SL&quota=GENERAL&from=NDLS&to=PNBE&date=2026-12-24
+  | wait 1500
+  | eval (()=>{document.getElementById('add').click(); const rows=[...document.querySelectorAll('#pax .pax')]; const set=(el,v)=>{el.value=v; el.dispatchEvent(new Event('input',{bubbles:true}));}; set(rows[0].querySelector('[name=name]'),'Asha Rao'); set(rows[0].querySelector('[name=age]'),'34'); rows[0].querySelector('[name=gender]').value='F'; set(rows[1].querySelector('[name=name]'),'Ravi Kumar'); set(rows[1].querySelector('[name=age]'),'36'); rows[1].querySelector('[name=gender]').value='M'; const r=document.querySelector('[name=pick][value=map]'); r.checked=true; r.dispatchEvent(new Event('change',{bubbles:true})); return 'rows='+rows.length;})()
+  | wait 2000
+  | eval document.getElementById('coach').options.length + ' coaches; ' + document.querySelectorAll('#map button.berth').length + ' berths shown; free=' + document.querySelectorAll('#map button.berth.free').length + '; prefs disabled=' + [...document.querySelectorAll('[name=pref]')].every(s=>s.disabled)
+  | shot 01-map
+  | eval (()=>{const b=n=>document.querySelector('#map button.berth[data-b="'+n+'"]'); b(5).click(); b(11).click(); b(1).click(); return document.getElementById('map-count').textContent + ' | msg: ' + document.getElementById('s1-msg').innerText;})()
+  | shot 02-picked
+  | exec sh <scratchpad>/take-berth.sh
+  | eval (()=>{document.getElementById('go1').click(); return 'submitted';})()
+  | wait 2500
+  | eval 'msg: ' + document.getElementById('s1-msg').innerText + ' | ' + document.getElementById('map-count').textContent + ' | S1-11 class: ' + document.querySelector('#map button.berth[data-b="11"]').className
+  | shot 03-seat-taken
+  | eval (()=>{document.querySelector('#map button.berth[data-b="8"]').click(); document.getElementById('go1').click(); return 'picked another and submitted';})()
+  | wait 2500
+  | eval 'review visible=' + !document.getElementById('s2').classList.contains('hidden') + ' | ' + document.getElementById('berths').innerText.replace(/\s+/g,' ') + ' | timer ' + document.getElementById('timer').textContent
+  | shot 04-review
+Output:
+  NAV http://localhost:8080/account.html
+  EVAL "login 200"
+  NAV http://localhost:8080/book.html?run=29&class=SL&quota=GENERAL&from=NDLS&to=PNBE&date=2026-12-24
+  EVAL "rows=2"
+  EVAL "6 coaches; 51 berths shown; free=51; prefs disabled=true"
+  SHOT shots-12a-final\01-map.png
+  EVAL "Picked 2 of 2 | msg: You have already picked one berth per passenger. Click a picked berth to un-pick it, or add a passenger."
+  SHOT shots-12a-final\02-picked.png
+  EXEC -> other user (demo5) holds S1-11: 201
+  EVAL "submitted"
+  EVAL "msg: Berth S1-11 was just taken by someone else. Nothing was held. Please pick again from the refreshed map. [SEAT_TAKEN] | Picked 1 of 2 | S1-11 class: berth taken"
+  SHOT shots-12a-final\03-seat-taken.png
+  EVAL "picked another and submitted"
+  EVAL "review visible=true | Passenger Coach Berth Type Asha Rao S1 5 Middle Ravi Kumar S1 8 Side Upper | timer 04:58"
+  SHOT shots-12a-final\04-review.png

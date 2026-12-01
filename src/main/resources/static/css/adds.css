@@ -123,6 +123,19 @@ table.t th { background: #f0f3f6; font-weight: 700; }
 .ticket { border: 2px dashed var(--brand-2); }
 .watermark { color: var(--bad); font-weight: 800; letter-spacing: .05em; }
 
+/* Coach/berth map (Step 12a) */
+.seatpick { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
+.seatpick legend { padding: 0 6px; }
+.berth-map { display: grid; gap: 6px; margin-top: 10px; }
+.berth { border: 1px solid var(--line); border-radius: 6px; padding: 4px 0; font-weight: 700; font-size: .9rem; cursor: pointer; line-height: 1.1; text-align: center; }
+.berth small { display: block; font-weight: 400; font-size: .7rem; }
+.berth.free { background: #e3f4ea; border-color: #a9dbbc; color: #0f4d2a; }
+.berth.taken { background: #eceff2; color: #8a949e; cursor: not-allowed; text-decoration: line-through; }
+.berth.picked { background: var(--accent); border-color: var(--accent); color: #1d1d1d; box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--accent); }
+.berth:focus-visible { outline: 3px solid var(--brand-2); outline-offset: 1px; }
+.legend { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.legend .berth { display: inline-block; width: 18px; height: 14px; padding: 0; cursor: default; }
+
 /* Modal */
 .modal-back { position: fixed; inset: 0; background: rgba(15, 25, 35, .55); display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
 .modal-back.show { display: flex; }

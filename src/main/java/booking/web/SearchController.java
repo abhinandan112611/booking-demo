@@ -40,4 +40,11 @@ public class SearchController {
             throws SQLException {
         return search.availability(runId, cls, quota);
     }
+
+    @GetMapping("/api/runs/{runId}/berths")
+    public java.util.Map<String, Object> berths(@PathVariable("runId") int runId, @RequestParam("class") String cls,
+                                                @RequestParam(name = "quota", required = false) String quota)
+            throws SQLException {
+        return search.berthMap(runId, cls, quota);
+    }
 }

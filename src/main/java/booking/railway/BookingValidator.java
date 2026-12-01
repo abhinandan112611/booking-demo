@@ -31,6 +31,14 @@ public final class BookingValidator {
     public record Passenger(String name, Integer age, String gender, String berthPreference) {
     }
 
+    /** One chosen berth (coach number + berth number), for passenger i at position i (Step 12a). */
+    public record SeatChoice(String coach, Integer berth) {
+    }
+
+    /** Coach numbers as the generator writes them (S1, B3, A1, H1, M1...). */
+    private static final Pattern COACH = Pattern.compile("[A-Z]{1,2}[0-9]{1,2}");
+    public static final int MAX_BERTH_NO = 200;
+
     public static final int ADULT_AGE = 12;
     public static final int MIN_AGE = 1;
     public static final int MAX_AGE = 120;
@@ -149,6 +157,42 @@ public final class BookingValidator {
         }
         if (allAgesKnown && !anyAdult) {
             errors.add("passengers: NO_ADULT");
+        }
+        return errors;
+    }
+
+    /**
+     * Shape check of chosen berths (Step 12a). Null = auto-assign (no seat errors). Otherwise exactly one
+     * berth per passenger, each coach/berth well formed, no berth chosen twice. Whether the berth exists on
+     * this run/class/quota (400) and is free (409) is decided against the database by the caller.
+     */
+    public List<String> validateSeats(List<SeatChoice> seats, int passengerCount) {
+        List<String> errors = new ArrayList<>();
+        if (seats == null) {
+            return errors;
+        }
+        if (seats.size() != passengerCount) {
+            errors.add("seats: COUNT_MISMATCH");
+        }
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < seats.size(); i++) {
+            String f = "seats[" + i + "]";
+            SeatChoice s = seats.get(i);
+            if (s == null) {
+                errors.add(f + ": REQUIRED");
+                continue;
+            }
+            boolean coachOk = s.coach() != null && COACH.matcher(s.coach()).matches();
+            boolean berthOk = s.berth() != null && s.berth() >= 1 && s.berth() <= MAX_BERTH_NO;
+            if (!coachOk) {
+                errors.add(f + ".coach: INVALID");
+            }
+            if (!berthOk) {
+                errors.add(f + ".berth: INVALID");
+            }
+            if (coachOk && berthOk && !seen.add(s.coach() + "-" + s.berth())) {
+                errors.add(f + ": DUPLICATE");
+            }
         }
         return errors;
     }

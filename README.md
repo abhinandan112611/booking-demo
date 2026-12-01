@@ -122,7 +122,8 @@ What ADDS adds on top:
 | `GET /api/stations?q=` | Station autocomplete |
 | `GET /api/trains/search?from=&to=&date=&quota=&class=` | Trains with live availability, fare and booking window |
 | `GET /api/runs/{runId}/availability?class=&quota=` | One class on one run |
-| `POST /api/reservations/hold` | Hold berths (Idempotency-Key) |
+| `GET /api/runs/{runId}/berths?class=&quota=` | Coach/berth map: coach, berth number, berth type, AVAILABLE or TAKEN (read-only view; the hold decides) |
+| `POST /api/reservations/hold` | Hold berths (Idempotency-Key). Without `seats`: auto-assign (berth preference first, SKIP LOCKED). With `seats: [{coach, berth}, ...]` (one per passenger, in passenger order): exactly those berths, held all-or-nothing through the engine HOLD; a berth not of this run/class/quota is 400 SEAT_INVALID, a berth taken meanwhile is 409 SEAT_TAKEN and nothing stays held |
 | `POST /api/reservations/{draftId}/pay` | Simulated payment and confirm (Idempotency-Key) |
 | `GET /api/reservations`, `GET /api/pnr/{pnr}` | Booking history and PNR status (owner only) |
 | `GET /api/reservations/{pnr}/refund-preview?bookingIds=`, `POST /api/reservations/{pnr}/cancel` | Refund preview and full or partial cancel |
@@ -133,14 +134,14 @@ What ADDS adds on top:
     mvn -q test
 
 The suite runs against a real PostgreSQL. Test classes refuse any database except `addsdb_test`; no mocks or H2
-are used for concurrency tests. Final run (1 Dec 2026): **104 tests, 0 failures, 0 errors, 4 skipped**. The
-4 skipped are the opt-in load and repeat tests below.
+are used for concurrency tests. Final run (1 Dec 2026, after Step 12): **116 tests, 0 failures, 0 errors, 4 skipped**.
+The 4 skipped are the opt-in load and repeat tests below.
 
 | Layer | What exists |
 |---|---|
-| Unit (pure rules) | BookingWindowTest (R10, 15), RefundCalculatorTest (R19, 14), FareCalculatorTest (12), BookingValidatorTest (13) |
-| Integration (real PostgreSQL) | RuleConfigTest (9), AuthServiceTest (9), SearchServiceTest (7), ReservationServiceTest (8), CancellationServiceTest (6), AdminServiceTest (2), R11, R13, R14, R15, R16 |
-| End-to-end | curl probes of every endpoint against the running app (evidence/phase5-8-*-probes-*.log) |
+| Unit (pure rules) | BookingWindowTest (R10, 15), RefundCalculatorTest (R19, 14), FareCalculatorTest (12), BookingValidatorTest (18, incl. chosen-berth shape checks) |
+| Integration (real PostgreSQL) | RuleConfigTest (9), AuthServiceTest (9), SearchServiceTest (7), ReservationServiceTest (8), CancellationServiceTest (6), AdminServiceTest (2), SeatSelectionTest (6), R11, R13, R14, R15, R16, R20 |
+| End-to-end | curl probes of every endpoint against the running app (evidence/phase5-8-*-probes-*.log, step12a/12b probes); headless Edge click-through of the berth-map flow (step12a-browser-clickthrough-*.log) |
 | Load (opt-in) | LoadScenariosTest R12, R17, R18 and RepeatRunnerTest, through the service layer |
 
 The opt-in runs (addsdb_test only; `-Dadds.evidence=true` writes a log to evidence/):
@@ -192,8 +193,10 @@ The Scenario 1 evidence is from the team's first laptop (Java 21.0.12.1).
 | R17 | Pool exhaustion: 300 holds through 5 connections, 250 ms timeout | bounded 503s, no corruption | 19 held, 281 x 503, 0 other; held berths = draft berths | r17-pool-exhaustion-20261201-140420.log | PASS |
 | R18 | Load test 100 / 1000 / 10000 | measured counts only | see next section | r18-load-*.log | invariant 0 and other 0 in all 5 runs |
 | R19 | Refund slabs and Tatkal no refund (pure) | exact values | 14 unit tests | RefundCalculatorTest | PASS |
+| R20 | Chosen-berth race: two users pick the same berth at the same instant, 20 rounds; plus 10 rounds of overlapping 2-berth sets | exactly one winner, other 409 SEAT_TAKEN with no partial hold, invariant 0 | 30 of 30 rounds; 4 winners paid; invariant 0 | r20-seat-race-20261201-163133.log | PASS |
+| Seats | Chosen berths: 400 for a berth of another quota/class/run or a bad shape, 409 + no partial hold when one berth of the set is taken, booked in passenger order | as stated | 6 integration tests + 5 unit tests | SeatSelectionTest, BookingValidatorTest | PASS |
 | Repeat | R11, R12 (200 users), R13, R15, R16, 100 times each, reset before every iteration | 100 of 100 | 100 of 100 for each; invariant 0 in 100 of 100 iterations | repeat-runner-100-20261201-140842.log | PASS (**measured**) |
-| API | curl probes, success and error cases | statuses as expected | phase5: 27 OK, phase6: 19 OK, phase7: 16 OK, phase8: 26 OK | phase5..8-*-probes-*.log | PASS |
+| API | curl probes, success and error cases | statuses as expected | phase5: 27 OK, phase6: 19 OK, phase7: 16 OK, phase8: 26 OK, step12a seat selection: 22 OK | phase5..8-*-probes-*.log, step12a-seat-selection-probes-20261201-163313.log | PASS |
 
 The old 5 Nov run with 1000 raw connections (`scenario2-large-20261105-152837.log`: 1 success, 249 rejected,
 750 CONN-08001, invariant held) is kept as honest evidence of the failure mode that the bounded pool removes (R17).
@@ -241,8 +244,10 @@ measurements, not benchmarks.
 - Rules are a demo configuration (rules as of 25 Nov 2026), and many are marked "to be verified".
 - The load tests call the service layer, not HTTP. The HTTP layer is covered by curl probes only.
 - The frontend was checked with curl (pages served, footer present, no third-party branding) and a script-balance
-  check. It was **not clicked through in a real browser in the final session**; the team should do one
-  end-to-end click-through for General and Tatkal before a demo.
+  check. Every page was loaded in headless Microsoft Edge with no script errors, and the berth-map flow (pick,
+  someone else takes a berth, 409 and refreshed map, pick again, hold, review) was driven in headless Edge
+  (step12a-browser-clickthrough-*.log). The full General and Tatkal flows including payment were **not clicked
+  through by a person**; the team should do one end-to-end click-through before a demo.
 - Fairness: exactly one winner per berth every time, but the winner is not predictable or fair. There is no
   waitlist (Phase 10 was optional and was not built).
 - Engine test aids: the 50 ms sleep in Scenario 1 widens the race window on purpose.

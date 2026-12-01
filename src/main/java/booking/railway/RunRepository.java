@@ -130,6 +130,33 @@ public class RunRepository {
         return out;
     }
 
+    /** One berth on the read-only coach map. */
+    public record MapBerth(String coachNo, int berthNo, String berthType, boolean available) {
+    }
+
+    /**
+     * AVAILABILITY VIEW pattern for the coach/berth map (Step 12a): a plain read of every berth of one
+     * run/class/quota, available = not booked and not currently held. May be stale the instant it returns;
+     * the hold (conditional UPDATE) decides.
+     */
+    public List<MapBerth> berthMap(Connection c, int runId, String classCode, String quota) throws SQLException {
+        List<MapBerth> out = new ArrayList<>();
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT coach_no, berth_no, berth_type, (status = 'AVAILABLE' AND (held_until IS NULL OR held_until < now())) "
+              + "FROM slots WHERE run_id = ? AND class_code = ? AND quota = ? "
+              + "ORDER BY length(coach_no), coach_no, berth_no")) {
+            ps.setInt(1, runId);
+            ps.setString(2, classCode);
+            ps.setString(3, quota);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    out.add(new MapBerth(rs.getString(1), rs.getInt(2), rs.getString(3), rs.getBoolean(4)));
+                }
+            }
+        }
+        return out;
+    }
+
     public boolean runExists(Connection c, int runId) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement("SELECT 1 FROM train_runs WHERE id = ?")) {
             ps.setInt(1, runId);

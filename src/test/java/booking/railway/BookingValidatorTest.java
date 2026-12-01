@@ -157,4 +157,44 @@ class BookingValidatorTest {
         BookingValidator missing = new BookingValidator(TestRules.with("general.max_passengers", null));
         assertThrows(IllegalStateException.class, () -> missing.validate("SL", "GENERAL", adults(1)));
     }
+
+    // ---- Step 12a: chosen berths (shape only; existence and freeness are checked against the database)
+
+    private static BookingValidator.SeatChoice seat(String coach, Integer berth) {
+        return new BookingValidator.SeatChoice(coach, berth);
+    }
+
+    @Test
+    void noSeatsMeansAutoAssignAndNoErrors() {
+        assertEquals(List.of(), v.validateSeats(null, 3));
+    }
+
+    @Test
+    void oneValidSeatPerPassengerIsAccepted() {
+        assertEquals(List.of(), v.validateSeats(List.of(seat("S1", 1), seat("S6", 72), seat("A1", 48)), 3));
+    }
+
+    @Test
+    void seatCountMustMatchPassengerCount() {
+        assertEquals(List.of("seats: COUNT_MISMATCH"), v.validateSeats(List.of(seat("S1", 1)), 2));
+        assertEquals(List.of("seats: COUNT_MISMATCH"), v.validateSeats(List.of(seat("S1", 1), seat("S1", 2)), 1));
+        assertEquals(List.of("seats: COUNT_MISMATCH"), v.validateSeats(List.of(), 1));
+    }
+
+    @Test
+    void malformedCoachOrBerthIsRejected() {
+        assertEquals(List.of("seats[0].coach: INVALID"), v.validateSeats(List.of(seat("s1", 1)), 1));
+        assertEquals(List.of("seats[0].coach: INVALID"), v.validateSeats(List.of(seat("S1'; --", 1)), 1));
+        assertEquals(List.of("seats[0].coach: INVALID"), v.validateSeats(List.of(seat(null, 1)), 1));
+        assertEquals(List.of("seats[0].berth: INVALID"), v.validateSeats(List.of(seat("S1", 0)), 1));
+        assertEquals(List.of("seats[0].berth: INVALID"), v.validateSeats(List.of(seat("S1", 201)), 1));
+        assertEquals(List.of("seats[0].berth: INVALID"), v.validateSeats(List.of(seat("S1", null)), 1));
+        assertEquals(List.of("seats[0]: REQUIRED"), v.validateSeats(Arrays.asList((BookingValidator.SeatChoice) null), 1));
+    }
+
+    @Test
+    void sameBerthTwiceIsADuplicate() {
+        assertEquals(List.of("seats[1]: DUPLICATE"), v.validateSeats(List.of(seat("B2", 7), seat("B2", 7)), 2));
+        assertEquals(List.of(), v.validateSeats(List.of(seat("B2", 7), seat("B3", 7)), 2));
+    }
 }

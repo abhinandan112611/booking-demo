@@ -43,6 +43,7 @@ INSERT INTO config_rules (key, value, note, needs_verify) VALUES
  ('tatkal.charge_min.2S', '10',  '7.2 - VERIFY', true), ('tatkal.charge_max.2S', '15',  '7.2 - VERIFY', true),
  ('classes.ac',                      '1A,2A,3A,3E,CC', '7.3 classes that add GST - VERIFY', true),
  ('fare.gst_pct.ac',                 '0.05',  '7.3 GST on AC classes - VERIFY', true),
+ ('fare.gst_base',                   'base_plus_tatkal', 'DEMO ASSUMPTION: GST is charged on base fare plus Tatkal charge; not official', false),
  ('fare.per_km.2S', '0.45', 'DEMO ASSUMPTION: not an official fare', false),
  ('fare.per_km.SL', '0.60', 'DEMO ASSUMPTION: not an official fare', false),
  ('fare.per_km.CC', '1.30', 'DEMO ASSUMPTION: not an official fare', false),

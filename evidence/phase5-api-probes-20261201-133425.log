@@ -1,0 +1,87 @@
+ADDS Phase 5 API probes (curl), app on addsdb_test (ADDS_DB_URL), 2026-12-01T13:34:25Z
+Bodies cut to 600 characters. Session cookie kept in a temp cookie jar, never printed.
+[health] GET /api/health -> 200
+{"status":"UP","db":"UP","select1":1,"database":"addsdb_test","session":{"TimeZone":"Asia/Kolkata","lock_timeout":"2s","statement_timeout":"5s","idle_in_transaction_session_timeout":"10s"},"requestId":"5392377a-18e0-4a46-a761-953d1406086a"}
+  CHECK health: expected 200, got 200 -> OK
+[login-null-hash-empty] POST /api/auth/login -> 401
+{"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","requestId":"dd242382-3796-4e01-9a49-0c914a2e28ff"}
+  CHECK NULL hash + empty password: expected 401, got 401 -> OK
+[login-null-hash-demo-pw] POST /api/auth/login -> 401
+{"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","requestId":"01552919-07d3-4bf2-b804-398d51541676"}
+  CHECK NULL hash + demo password: expected 401, got 401 -> OK
+[login-wrong-pw] POST /api/auth/login -> 401
+{"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","requestId":"5ac09442-edd2-4c23-aa5c-d16380ced907"}
+  CHECK wrong password: expected 401, got 401 -> OK
+[login-unknown] POST /api/auth/login -> 401
+{"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","requestId":"1efdec86-a208-4f0b-9ed8-1dca630d355b"}
+  CHECK unknown email: expected 401, got 401 -> OK
+[login-bad-json] POST /api/auth/login -> 400
+{"status":400,"error":"INVALID_REQUEST","message":"The request is missing a value or has a wrong value.","requestId":"aade3b9d-86c9-41d5-8138-053416d2eb7f"}
+  CHECK malformed JSON: expected 400, got 400 -> OK
+[me-anon] GET /api/me -> 401
+{"status":401,"error":"UNAUTHENTICATED","message":"Please log in.","requestId":"05c7aca2-d206-4434-a603-007f229bee80"}
+  CHECK me without session: expected 401, got 401 -> OK
+[aadhaar-anon] POST /api/me/aadhaar-demo-verify -> 401
+{"status":401,"error":"UNAUTHENTICATED","message":"Please log in.","requestId":"04ab8171-821d-4202-ab61-0f3e9a186e9f"}
+  CHECK aadhaar without session: expected 401, got 401 -> OK
+[login-demo1] POST /api/auth/login -> 200
+{"id":1,"name":"Demo Account 1","email":"demo1@adds-demo.invalid","aadhaarVerified":false}
+  CHECK demo1 login: expected 200, got 200 -> OK
+  CHECK cookie ADDS_SESSION set (HttpOnly line prefix in jar: 1)
+[me] GET /api/me -> 200
+{"id":1,"name":"Demo Account 1","email":"demo1@adds-demo.invalid","aadhaarVerified":false}
+  CHECK me with session: expected 200, got 200 -> OK
+[aadhaar] POST /api/me/aadhaar-demo-verify -> 200
+{"id":1,"name":"Demo Account 1","email":"demo1@adds-demo.invalid","aadhaarVerified":true}
+  CHECK aadhaar demo verify: expected 200, got 200 -> OK
+[aadhaar-reset] POST /api/me/aadhaar-demo-verify -> 200
+{"id":1,"name":"Demo Account 1","email":"demo1@adds-demo.invalid","aadhaarVerified":false}
+  CHECK aadhaar flag back to false: expected 200, got 200 -> OK
+[register-dup] POST /api/auth/register -> 409
+{"status":409,"error":"EMAIL_TAKEN","message":"An account with this email already exists.","requestId":"80dd6d71-9816-49d3-a507-34f37b697c0d"}
+  CHECK register taken email: expected 409, got 409 -> OK
+[register-bad] POST /api/auth/register -> 400
+{"status":400,"error":"NAME_INVALID","message":"Name: 1-60 letters and single spaces.","requestId":"aca894ce-bf85-4e7b-b2ca-57f8cbe3d5ee"}
+  CHECK register invalid: expected 400, got 400 -> OK
+[stations] GET /api/stations?q=NDLS -> 200
+[{"code":"NDLS","name":"NEW DELHI","zone":"NR"}]
+  CHECK stations NDLS: expected 200, got 200 -> OK
+[stations-empty] GET /api/stations?q= -> 400
+{"status":400,"error":"QUERY_INVALID","message":"Type 1 to 40 characters.","requestId":"519002ae-1ea4-4241-8f55-bc2e2fe82959"}
+  CHECK stations empty q: expected 400, got 400 -> OK
+[search] GET /api/trains/search?from=NDLS&to=PNBE&date=2026-12-11&quota=GENERAL -> 200
+{"serverTime":"2026-12-01T19:04:28.013546","quota":"GENERAL","note":"Availability may change. Trains, timetables and fares are synthetic demo data.","trains":[{"runId":16,"trainNo":"ADX01","trainName":"ADDS Express 1","trainType":"OVERNIGHT","runDate":"2026-12-11","fromCode":"NDLS","fromName":"NEW DELHI","toCode":"PNBE","toName":"PATNA JN","departure":"2026-12-11T20:00:00","arrival":"2026-12-12T10:00:00","durationMinutes":840,"distanceKm":1000,"runningDays":"Daily (demo timetable)","classes":[{"classCode":"1A","quota":"GENERAL","availability":"AVAILABLE-24","available":24,"fare":{"baseFare":38
+  CHECK search general: expected 200, got 200 -> OK
+[search-tatkal] GET /api/trains/search?from=NDLS&to=PNBE&date=2026-12-11&quota=TATKAL&class=SL -> 200
+{"serverTime":"2026-12-01T19:04:28.172494","quota":"TATKAL","note":"Availability may change. Trains, timetables and fares are synthetic demo data.","trains":[{"runId":16,"trainNo":"ADX01","trainName":"ADDS Express 1","trainType":"OVERNIGHT","runDate":"2026-12-11","fromCode":"NDLS","fromName":"NEW DELHI","toCode":"PNBE","toName":"PATNA JN","departure":"2026-12-11T20:00:00","arrival":"2026-12-12T10:00:00","durationMinutes":840,"distanceKm":1000,"runningDays":"Daily (demo timetable)","classes":[{"classCode":"SL","quota":"TATKAL","availability":"AVAILABLE-126","available":126,"fare":{"baseFare":62
+  CHECK search tatkal SL: expected 200, got 200 -> OK
+[search-bad-date] GET /api/trains/search?from=NDLS&to=PNBE&date=31-12-2026 -> 400
+{"status":400,"error":"INVALID_REQUEST","message":"The request is missing a value or has a wrong value.","requestId":"b7b4dda7-4d17-4b30-b0bb-75b1a4af1779"}
+  CHECK search bad date: expected 400, got 400 -> OK
+[search-bad-quota] GET /api/trains/search?from=NDLS&to=PNBE&date=2026-12-11&quota=LADIES -> 400
+{"status":400,"error":"QUOTA_INVALID","message":"Quota must be GENERAL or TATKAL.","requestId":"1972183d-a351-4d12-9c9c-1c01b62bea6c"}
+  CHECK search bad quota: expected 400, got 400 -> OK
+[search-same] GET /api/trains/search?from=NDLS&to=NDLS&date=2026-12-11 -> 400
+{"status":400,"error":"SAME_STATION","message":"From and To must differ.","requestId":"26fbb1c1-babe-4f05-9343-118acc102425"}
+  CHECK search same station: expected 400, got 400 -> OK
+  runId of ADX01 on 2026-12-11 = 16
+[availability] GET /api/runs/16/availability?class=SL&quota=GENERAL -> 200
+{"classCode":"SL","quota":"GENERAL","availability":"AVAILABLE-306","available":306,"fare":null,"window":"OPEN","opensAt":"2026-10-12T08:00:00","closesAt":"2026-12-11T16:00:00","bookable":true}
+  CHECK availability SL: expected 200, got 200 -> OK
+[availability-404] GET /api/runs/999999/availability?class=SL -> 404
+{"status":404,"error":"NOT_FOUND","message":"Train run not found.","requestId":"68895d34-c98f-40cb-b116-05c6dae36b75"}
+  CHECK availability unknown run: expected 404, got 404 -> OK
+[availability-bad] GET /api/runs/16/availability?class=EC -> 400
+{"status":400,"error":"CLASS_INVALID","message":"Unknown class.","requestId":"2c18d262-6ed9-4006-ac92-aab97bdb9253"}
+  CHECK availability EC: expected 400, got 400 -> OK
+[logout] POST /api/auth/logout -> 204
+
+  CHECK logout: expected 204, got 204 -> OK
+[me-after-logout] GET /api/me -> 401
+{"status":401,"error":"UNAUTHENTICATED","message":"Please log in.","requestId":"173989f6-7089-4b6c-9c63-c31b362abe2e"}
+  CHECK me after logout: expected 401, got 401 -> OK
+[unknown-path] GET /api/nothing-here -> 404
+{"status":404,"error":"NOT_FOUND","message":"No such page or endpoint.","requestId":"3ecb0bf4-7b9d-40a2-817f-2a4c89b2e397"}
+  CHECK unknown path: expected 404, got 404 -> OK
+SUMMARY: checks OK=27 MISMATCH=0
+RESULT: PASS (every status as expected)

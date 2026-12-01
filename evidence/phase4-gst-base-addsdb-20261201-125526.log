@@ -1,0 +1,14 @@
+ADDS Phase 4 prep (option A): committed sql/adds_gst_base.sql (commit 62c7c69) applied once to addsdb, 2026-12-01T12:55:26Z
+Command: psql -v ON_ERROR_STOP=1 -U <DB_USER> -h localhost -d addsdb -f sql\adds_gst_base.sql
+script sha256: 91D7748F6ADD4D94A26EBE73B3F4B944F106DCB4D610CC25D300FEB3A29A1913 ; git blob HEAD=ca072a398f15697711978ca2ffd6fc26d239525d working=ca072a398f15697711978ca2ffd6fc26d239525d
+DB current_date | TimeZone: 2026-12-01 | Asia/Kolkata
+columns: stations | trains | train_stops | train_runs | run_classes | slots | users | config_rules
+before: 182 | 10 | 47 | 620 | 2542 | 455080 | 10005 | 53
+needs_verify before: true=38 false=15
+run: wall time 0.20 s (measured), psql exit code 0, ERROR lines 0
+statement results: BEGIN | INSERT 0 1 | COMMIT
+after:  182 | 10 | 47 | 620 | 2542 | 455080 | 10005 | 54
+needs_verify after: true=38 false=16
+row: fare.gst_base = base_plus_tatkal ; needs_verify=false ; DEMO ASSUMPTION: GST is charged on base fare plus Tatkal charge; not official
+1A TATKAL slots (must be 0): 0
+bookings / reservations (must be 0): 0 / 0

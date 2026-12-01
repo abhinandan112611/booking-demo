@@ -1,0 +1,9 @@
+[2026-12-01T13:43:31.516546800Z] Environment: Windows 11, Java 21.0.13, database addsdb_test
+[2026-12-01T13:43:31.519586900Z] R14 payment failure/timeout: run=208 class=SL GENERAL hold=5 s free=306
+[2026-12-01T13:43:31.577662100Z] FAILURE: hold=201 free while held=304 pay=200 draft state=FAILED booking rows=0
+[2026-12-01T13:43:31.608329Z] TIMEOUT: hold=201 free while held=302 pay=200 draft state=EXPIRED booking rows=0
+[2026-12-01T13:43:31.634861400Z] late payer holds 1 berth: 201; waiting 7 s (hold 5 s)
+[2026-12-01T13:43:38.674988500Z] after expiry: free=306 (before any hold 306), late SUCCESS -> 409 REJECTED_HOLD_EXPIRED, draft state=EXPIRED
+[2026-12-01T13:43:38.677984900Z] booking rows in addsdb_test after R14: 0
+[2026-12-01T13:43:38.678982800Z] INVARIANT: berths with more than one CONFIRMED booking = 0 (0 rows: PASS)
+[2026-12-01T13:43:38.678982800Z] RESULT: PASS - failure/timeout: no booking row, draft FAILED/EXPIRED, berths free after expiry; late success rejected

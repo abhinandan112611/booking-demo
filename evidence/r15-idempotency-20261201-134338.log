@@ -1,0 +1,6 @@
+[2026-12-01T13:43:38.815193600Z] Environment: Windows 11, Java 21.0.13, database addsdb_test
+[2026-12-01T13:43:38.815193600Z] R15 idempotency: 20 parallel holds with one key, then 20 parallel pays with one key; run=271 3A GENERAL n=2
+[2026-12-01T13:43:39.028105600Z] holds: responses=20 distinct=1 status=201 drafts=1 berths held by user=2
+[2026-12-01T13:43:39.131003100Z] pays: responses=20 distinct=1 status=200 pnr="1000000001" reservations=1 confirmed bookings=2
+[2026-12-01T13:43:39.132011600Z] INVARIANT: berths with more than one CONFIRMED booking = 0 (0 rows: PASS)
+[2026-12-01T13:43:39.132011600Z] RESULT: PASS - one draft, one reservation, identical responses

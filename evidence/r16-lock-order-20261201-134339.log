@@ -1,0 +1,16 @@
+[2026-12-01T13:43:39.194688400Z] Environment: Windows 11, Java 21.0.13, database addsdb_test
+[2026-12-01T13:43:39.196700400Z] R16 lock order on berths 258753 and 258754 (addsdb_test)
+[2026-12-01T13:43:40.216789600Z] control (no helper, opposite order): t1=OK t2=40P01 deadlocks_40P01=1
+[2026-12-01T13:43:40.225483200Z] ordered run 1: t1=OK t2=OK
+[2026-12-01T13:43:40.229326200Z] ordered run 2: t1=OK t2=OK
+[2026-12-01T13:43:40.232319600Z] ordered run 3: t1=OK t2=OK
+[2026-12-01T13:43:40.235362300Z] ordered run 4: t1=OK t2=OK
+[2026-12-01T13:43:40.237375700Z] ordered run 5: t1=OK t2=OK
+[2026-12-01T13:43:40.240505500Z] ordered run 6: t1=OK t2=OK
+[2026-12-01T13:43:40.243506100Z] ordered run 7: t1=OK t2=OK
+[2026-12-01T13:43:40.245507700Z] ordered run 8: t1=OK t2=OK
+[2026-12-01T13:43:40.248504600Z] ordered run 9: t1=OK t2=OK
+[2026-12-01T13:43:40.252031800Z] ordered run 10: t1=OK t2=OK
+[2026-12-01T13:43:40.252031800Z] ordered: 10 of 10 runs finished with both transactions committed
+[2026-12-01T13:43:40.253045200Z] INVARIANT: berths with more than one CONFIRMED booking = 0 (0 rows: PASS)
+[2026-12-01T13:43:40.253045200Z] RESULT: PASS - control showed one 40P01 (single run: shows it can happen, not how often); ordered locking 10 of 10

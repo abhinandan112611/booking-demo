@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADDS - Trains (demo)</title>
+<link rel="stylesheet" href="/css/adds.css">
+</head>
+<body>
+<div class="modify">
+  <div class="wrap">
+    <form id="mod" autocomplete="off">
+      <div><label class="f" for="from">From</label><input class="in" id="from" required></div>
+      <button class="swap" type="button" id="swap" aria-label="Swap From and To">&#8644;</button>
+      <div><label class="f" for="to">To</label><input class="in" id="to" required></div>
+      <div><label class="f" for="date">Date</label><input class="in" id="date" type="date" required></div>
+      <div><label class="f" for="cls">Class</label><select class="in" id="cls"><option value="">All Classes</option></select></div>
+      <div><label class="f" for="quota">Quota</label>
+        <select class="in" id="quota"><option value="GENERAL">GENERAL</option><option value="TATKAL">TATKAL</option></select></div>
+      <button class="btn btn-primary" type="submit">Modify Search</button>
+    </form>
+  </div>
+</div>
+<main class="wrap">
+  <div class="layout">
+    <aside class="card refine" aria-label="Refine results">
+      <div class="card-h"><h3>Refine Results</h3><button class="btn btn-ghost btn-sm" type="button" id="all">Select All</button></div>
+      <div class="card-b">
+        <div class="hint mb">JOURNEY CLASS</div>
+        <div id="classes"></div>
+        <div class="hint mt mb">DEPARTURE TIME</div>
+        <div id="times"></div>
+      </div>
+    </aside>
+    <section>
+      <div class="result-h">
+        <h2 id="title">Searching...</h2>
+        <div class="row">
+          <button class="btn btn-ghost btn-sm" type="button" id="prev">&lsaquo; Previous Day</button>
+          <button class="btn btn-ghost btn-sm" type="button" id="next">Next Day &rsaquo;</button>
+        </div>
+      </div>
+      <p class="hint" id="note"></p>
+      <div id="list"></div>
+    </section>
+  </div>
+</main>
+<script src="/js/adds.js"></script>
+<script>
+(async () => {
+  await ADDS.chrome('home');
+  const $ = id => document.getElementById(id);
+  const p = ADDS.params();
+  const state = { from: (p.get('from') || '').toUpperCase(), to: (p.get('to') || '').toUpperCase(), date: p.get('date'),
+    quota: p.get('quota') || 'GENERAL', cls: p.get('class') || '' };
+  ADDS.CLASS_ORDER.forEach(c => {
+    $('cls').insertAdjacentHTML('beforeend', '<option value="' + c + '">' + ADDS.esc(ADDS.CLASS_NAMES[c]) + '</option>');
+    $('classes').insertAdjacentHTML('beforeend', '<label class="chk"><input type="checkbox" value="' + c + '" checked> ' + ADDS.esc(ADDS.CLASS_NAMES[c]) + '</label>');
+  });
+  const SLOTS = [['00:00 - 06:00', 0, 6], ['06:00 - 12:00', 6, 12], ['12:00 - 18:00', 12, 18], ['18:00 - 24:00', 18, 24]];
+  SLOTS.forEach((s, i) => $('times').insertAdjacentHTML('beforeend', '<label class="chk"><input type="checkbox" data-t="' + i + '" checked> ' + s[0] + '</label>'));
+  ADDS.stationInput($('from')); ADDS.stationInput($('to'));
+  $('from').value = state.from; $('to').value = state.to; $('date').value = state.date; $('quota').value = state.quota; $('cls').value = state.cls;
+  if (state.cls) $('classes').querySelectorAll('input').forEach(i => { i.checked = i.value === state.cls; });
+  $('swap').addEventListener('click', () => { const a = $('from').value; $('from').value = $('to').value; $('to').value = a; });
+
+  function go(over) {
+    const s = Object.assign({}, state, over);
+    const q = new URLSearchParams({ from: s.from, to: s.to, date: s.date, quota: s.quota });
+    if (s.cls) q.set('class', s.cls);
+    location.href = '/trains.html?' + q;
+  }
+  $('mod').addEventListener('submit', e => { e.preventDefault(); go({ from: ADDS.code($('from').value), to: ADDS.code($('to').value), date: $('date').value, quota: $('quota').value, cls: $('cls').value }); });
+  const shift = n => { const x = new Date(state.date + 'T00:00:00'); x.setDate(x.getDate() + n); go({ date: ADDS.iso(x) }); };
+  $('prev').addEventListener('click', () => shift(-1));
+  $('next').addEventListener('click', () => shift(1));
+  $('all').addEventListener('click', () => { document.querySelectorAll('.refine input').forEach(i => { i.checked = true; }); render(); });
+  document.querySelector('.refine').addEventListener('change', render);
+
+  let data = null;
+  const chosen = {};
+  const q = new URLSearchParams({ from: state.from, to: state.to, date: state.date, quota: state.quota });
+  const r = await ADDS.api('GET', '/api/trains/search?' + q);
+  if (!r.ok) { $('title').textContent = 'No results'; ADDS.showError($('list'), r); return; }
+  data = r.data;
+  ADDS.setServerTime(data.serverTime);
+  $('note').textContent = data.note || '';
+  render();
+
+  function avail(c) {
+    if (!c.bookable) return '<span class="avail no">' + ADDS.esc(c.window === 'OPEN' ? c.availability : windowText(c)) + '</span>';
+    return '<span class="avail ' + (c.available > 0 ? 'ok' : 'no') + '">' + ADDS.esc(c.availability) + '</span>';
+  }
+  function windowText(c) {
+    if (c.window === 'NOT_YET_OPEN') return 'Opens ' + ADDS.stamp(c.opensAt);
+    if (c.window === 'CLOSED') return 'Booking closed';
+    return c.window;
+  }
+  function render() {
+    const classes = [...document.querySelectorAll('#classes input:checked')].map(i => i.value);
+    const times = [...document.querySelectorAll('#times input:checked')].map(i => SLOTS[i.dataset.t]);
+    const trains = data.trains.filter(t => {
+      const h = new Date(t.departure).getHours();
+      return times.some(s => h >= s[1] && h < s[2]) && t.classes.some(c => classes.includes(c.classCode));
+    });
+    const first = data.trains[0];
+    $('title').innerHTML = trains.length + ' Results for <b>' + ADDS.esc(first ? first.fromName : state.from) + ' &rarr; ' +
+      ADDS.esc(first ? first.toName : state.to) + '</b> | <b>' + ADDS.esc(ADDS.longDay(state.date)) + '</b> For Quota | ' + ADDS.esc(data.quota);
+    if (!trains.length) {
+      $('list').innerHTML = '<div class="card"><div class="card-b">No train matches. Try another date, class or time filter.</div></div>';
+      return;
+    }
+    $('list').innerHTML = trains.map(t => {
+      const tiles = t.classes.filter(c => classes.includes(c.classCode)).map(c =>
+        '<button type="button" class="tile' + (chosen[t.runId] === c.classCode ? ' sel' : '') + '" data-run="' + t.runId + '" data-c="' + c.classCode + '">' +
+        '<b>' + ADDS.esc(ADDS.CLASS_NAMES[c.classCode]) + '</b>' + avail(c) +
+        '<div class="fare">' + ADDS.money(c.fare.total) + ' <span class="hint">per adult</span></div></button>').join('');
+      const sel = chosen[t.runId];
+      const offer = sel && t.classes.find(c => c.classCode === sel);
+      const canBook = offer && offer.bookable && offer.available > 0;
+      return '<article class="card"><div class="card-h"><span class="train-name">' + ADDS.esc(t.trainName) + ' (' + ADDS.esc(t.trainNo) + ')</span>' +
+        '<span class="hint">Runs on: ' + ADDS.esc(t.runningDays) + ' &middot; ' + t.distanceKm + ' km</span></div>' +
+        '<div class="card-b"><div class="timeline">' +
+        '<div><span class="t">' + ADDS.time(t.departure) + '</span> | ' + ADDS.esc(t.fromName) + ' | ' + ADDS.day(t.departure) + '</div>' +
+        '<div class="dur">&mdash; ' + ADDS.dur(t.durationMinutes) + ' &mdash;</div>' +
+        '<div class="end"><span class="t">' + ADDS.time(t.arrival) + '</span> | ' + ADDS.esc(t.toName) + ' | ' + ADDS.day(t.arrival) + '</div></div>' +
+        '<div class="tiles">' + tiles + '</div>' +
+        '<div class="row mt"><button type="button" class="btn btn-primary" data-book="' + t.runId + '"' + (canBook ? '' : ' disabled') + '>Book Now</button>' +
+        '<span class="hint">' + (sel ? (canBook ? 'Selected: ' + ADDS.esc(ADDS.CLASS_NAMES[sel]) : 'Not bookable now: ' + ADDS.esc(offer ? (offer.bookable ? offer.availability : windowText(offer)) : '')) : 'Pick a class to book.') + '</span></div>' +
+        '</div></article>';
+    }).join('');
+  }
+  $('list').addEventListener('click', async e => {
+    const tile = e.target.closest('.tile');
+    if (tile) { chosen[tile.dataset.run] = tile.dataset.c; render(); return; }
+    const b = e.target.closest('[data-book]');
+    if (!b) return;
+    const t = data.trains.find(x => String(x.runId) === b.dataset.book);
+    if (!(await ADDS.requireLogin())) return;
+    const q2 = new URLSearchParams({ run: t.runId, class: chosen[t.runId], quota: data.quota, from: t.fromCode, to: t.toCode, date: state.date });
+    location.href = '/book.html?' + q2;
+  });
+})();
+</script>
+</body>
+</html>

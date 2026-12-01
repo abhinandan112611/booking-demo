@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ADDS - Admin view (demo)</title>
+<link rel="stylesheet" href="/css/adds.css">
+</head>
+<body>
+<main class="wrap">
+  <h1 class="mt">Admin view (demo)</h1>
+  <p class="hint">Available only when the app runs with the "demo" profile and an ADMIN_TOKEN environment value. The token is kept in this browser tab only.</p>
+  <form class="card" id="tok" autocomplete="off">
+    <div class="card-b row">
+      <label class="f sr" for="token">Admin token</label>
+      <input class="in" id="token" type="password" placeholder="Admin token" style="max-width:320px" required>
+      <button class="btn btn-dark" type="submit">Load</button>
+      <button class="btn btn-ghost" type="button" id="forget">Forget token</button>
+    </div>
+  </form>
+  <div id="msg" class="mt"></div>
+  <div id="panel" class="hidden">
+    <section class="card mt"><div class="card-h"><b>Database summary</b><button class="btn btn-ghost btn-sm" type="button" id="refresh">Refresh</button></div>
+      <div class="card-b" id="summary"></div></section>
+    <section class="card mt"><div class="card-h"><b>Latest reservations</b><span class="hint">User id only, no names or emails</span></div>
+      <div class="card-b" id="recent"></div></section>
+    <section class="card mt"><div class="card-h"><b>Tatkal demo override</b></div>
+      <form class="card-b" id="tk" autocomplete="off">
+        <p class="hint">Tatkal opens only on the day before the journey. For a demo you can keep it open for one run for some minutes.</p>
+        <div class="row">
+          <label class="f" for="train">Train no.</label><input class="in" id="train" value="ADX01" style="max-width:120px">
+          <button class="btn btn-ghost btn-sm" type="button" id="runs-btn">List runs</button>
+          <select class="in" id="run" style="max-width:260px"></select>
+          <label class="f" for="mins">Minutes</label><input class="in" id="mins" type="number" min="1" max="120" value="30" style="max-width:100px">
+          <button class="btn btn-primary" type="submit">Open Tatkal</button>
+        </div>
+        <div id="tk-msg" class="mt"></div>
+      </form></section>
+    <section class="card mt"><div class="card-h"><b>Reset (test database only)</b></div>
+      <div class="card-b">
+        <p class="hint">Clears all bookings, drafts, idempotency keys, overrides and sessions and frees every berth. The server refuses this unless it is connected to addsdb_test.</p>
+        <button class="btn btn-danger" type="button" id="reset">Reset test data</button>
+        <div id="reset-msg" class="mt"></div>
+      </div></section>
+  </div>
+</main>
+<script src="/js/adds.js"></script>
+<script>
+(async () => {
+  await ADDS.chrome('admin');
+  const $ = id => document.getElementById(id);
+  const H = () => ({ 'X-Admin-Token': sessionStorage.getItem('addsAdmin') || '' });
+  const kv = o => '<table class="t">' + Object.entries(o || {}).map(([k, v]) => '<tr><th>' + ADDS.esc(k) + '</th><td>' + ADDS.esc(v) + '</td></tr>').join('') + '</table>';
+  function rows(list) {
+    if (!list.length) return '<p class="hint">None.</p>';
+    const cols = Object.keys(list[0]);
+    return '<table class="t"><tr>' + cols.map(c => '<th>' + ADDS.esc(c) + '</th>').join('') + '</tr>' +
+      list.map(r => '<tr>' + cols.map(c => '<td>' + ADDS.esc(r[c]) + '</td>').join('') + '</tr>').join('') + '</table>';
+  }
+  async function load() {
+    const s = await ADDS.api('GET', '/api/admin/summary', undefined, H());
+    if (!s.ok) {
+      $('panel').classList.add('hidden');
+      ADDS.showError($('msg'), s.status === 404 ? 'Admin is not available (the app is not running with the demo profile).' : s);
+      return;
+    }
+    $('msg').innerHTML = '';
+    $('panel').classList.remove('hidden');
+    const d = s.data;
+    $('summary').innerHTML = '<p>Database <b>' + ADDS.esc(d.database) + '</b> &middot; server time ' + ADDS.stamp(d.serverTime) + '</p>' +
+      '<div class="' + (d.invariantRows === 0 ? 'okbox' : 'err') + '">INVARIANT (berths with more than one CONFIRMED booking): <b>' + d.invariantRows + ' rows - ' + ADDS.esc(d.invariant) + '</b></div>' +
+      '<div class="grid2 mt"><div><h3>Row counts</h3>' + kv(d.counts) + '</div><div><h3>Status</h3>' +
+      kv({ 'berths held now': d.slotsHeldNow, 'berths booked': d.slotsBooked, 'rules marked to be verified': d.rulesNeedingVerification }) +
+      '<h4>Bookings</h4>' + kv(d.bookingsByStatus) + '<h4>Reservations</h4>' + kv(d.reservationsByStatus) + '<h4>Drafts</h4>' + kv(d.draftsByState) + '</div></div>';
+    const r = await ADDS.api('GET', '/api/admin/reservations?limit=20', undefined, H());
+    $('recent').innerHTML = r.ok ? rows(r.data) : '<div class="err">' + ADDS.esc(ADDS.errText(r)) + '</div>';
+  }
+  $('tok').addEventListener('submit', e => { e.preventDefault(); sessionStorage.setItem('addsAdmin', $('token').value); $('token').value = ''; load(); });
+  $('forget').addEventListener('click', () => { sessionStorage.removeItem('addsAdmin'); $('panel').classList.add('hidden'); $('msg').innerHTML = ''; });
+  $('refresh').addEventListener('click', load);
+  $('runs-btn').addEventListener('click', async () => {
+    const r = await ADDS.api('GET', '/api/admin/runs?trainNo=' + encodeURIComponent($('train').value.trim().toUpperCase()), undefined, H());
+    if (!r.ok) { ADDS.showError($('tk-msg'), r); return; }
+    $('run').innerHTML = r.data.map(x => '<option value="' + x.run_id + '">run ' + x.run_id + ' &middot; ' + ADDS.esc(x.run_date) + (x.tatkal_open_until ? ' (Tatkal open)' : '') + '</option>').join('');
+    $('tk-msg').innerHTML = r.data.length ? '' : '<p class="hint">No runs for this train.</p>';
+  });
+  $('tk').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!$('run').value) { ADDS.showError($('tk-msg'), 'List the runs and pick one first.'); return; }
+    const r = await ADDS.api('POST', '/api/admin/open-tatkal', { runId: Number($('run').value), minutes: Number($('mins').value) }, H());
+    $('tk-msg').innerHTML = r.ok ? '<div class="okbox">Tatkal open for run ' + r.data.runId + ' until ' + ADDS.esc(r.data.openUntil) + '.</div>' : '<div class="err">' + ADDS.esc(ADDS.errText(r)) + '</div>';
+  });
+  $('reset').addEventListener('click', async () => {
+    if (!confirm('Reset all test bookings on addsdb_test?')) return;
+    const r = await ADDS.api('POST', '/api/admin/reset', undefined, H());
+    $('reset-msg').innerHTML = r.ok ? '<div class="okbox">' + ADDS.esc(r.data.note) + '</div>' : '<div class="err">' + ADDS.esc(ADDS.errText(r)) + '</div>';
+    load();
+  });
+  if (sessionStorage.getItem('addsAdmin')) load();
+})();
+</script>
+</body>
+</html>

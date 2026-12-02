@@ -91,7 +91,7 @@
     e.preventDefault();
     const pnr = $('pnr').value.trim();
     if (!/^[0-9]{10}$/.test(pnr)) { ADDS.showError($('pnr-msg'), 'PNR is 10 digits.'); return; }
-    if (!(await ADDS.requireLogin())) return;
+    if (!(await ADDS.requireLogin('/bookings.html?pnr=' + pnr))) return;
     location.href = '/bookings.html?pnr=' + pnr;
   });
 })();

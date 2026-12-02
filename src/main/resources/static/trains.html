@@ -136,8 +136,8 @@
     const b = e.target.closest('[data-book]');
     if (!b) return;
     const t = data.trains.find(x => String(x.runId) === b.dataset.book);
-    if (!(await ADDS.requireLogin())) return;
     const q2 = new URLSearchParams({ run: t.runId, class: chosen[t.runId], quota: data.quota, from: t.fromCode, to: t.toCode, date: state.date });
+    if (!(await ADDS.requireLogin('/book.html?' + q2))) return;
     location.href = '/book.html?' + q2;
   });
 })();

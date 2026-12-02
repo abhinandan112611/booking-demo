@@ -49,6 +49,10 @@ Needs JDK 21, Maven 3.9+, PostgreSQL 17, Git. Commands are for Windows PowerShel
         $env:ADMIN_TOKEN = "<a long random string>"
 
 5. Open http://localhost:8080/ . Check the database and session settings in use at http://localhost:8080/api/health .
+   Sign in at http://localhost:8080/login.html and create an account at http://localhost:8080/register.html
+   (separate pages since Step 13; after registering, a "Successfully registered" pop-up leads to the login page,
+   and registering does not sign you in). My Account (account.html) is the profile and simulated Aadhaar page
+   and needs a session; pages that need one send a logged-out visitor to login.html and back afterwards.
 
 `sql\adds_reset_test.sql` clears booking state but refuses to run on any database other than `addsdb_test`.
 
@@ -141,7 +145,7 @@ The 4 skipped are the opt-in load and repeat tests below.
 |---|---|
 | Unit (pure rules) | BookingWindowTest (R10, 15), RefundCalculatorTest (R19, 14), FareCalculatorTest (12), BookingValidatorTest (18, incl. chosen-berth shape checks) |
 | Integration (real PostgreSQL) | RuleConfigTest (9), AuthServiceTest (9), SearchServiceTest (7), ReservationServiceTest (8), CancellationServiceTest (6), AdminServiceTest (2), SeatSelectionTest (6), R11, R13, R14, R15, R16, R20 |
-| End-to-end | curl probes of every endpoint against the running app (evidence/phase5-8-*-probes-*.log, step12a/12b probes); headless Edge click-through of the berth-map flow (step12a-browser-clickthrough-*.log) |
+| End-to-end | curl probes of every endpoint against the running app (evidence/phase5-8-*-probes-*.log, step12a/12b, step13 probes); headless Edge click-through of the berth-map flow (step12a-browser-clickthrough-*.log) and of register, pop-up and login (step13-browser-clickthrough-*.log) |
 | Load (opt-in) | LoadScenariosTest R12, R17, R18 and RepeatRunnerTest, through the service layer |
 
 The opt-in runs (addsdb_test only; `-Dadds.evidence=true` writes a log to evidence/):
@@ -250,8 +254,9 @@ measurements, not benchmarks.
 - The frontend was checked with curl (pages served, footer present, no third-party branding) and a script-balance
   check. Every page was loaded in headless Microsoft Edge with no script errors, and the berth-map flow (pick,
   someone else takes a berth, 409 and refreshed map, pick again, hold, review) was driven in headless Edge
-  (step12a-browser-clickthrough-*.log). The full General and Tatkal flows including payment were **not clicked
-  through by a person**; the team should do one end-to-end click-through before a demo.
+  (step12a-browser-clickthrough-*.log), as were register, the "Successfully registered" pop-up and login
+  (step13-browser-clickthrough-*.log). The full General and Tatkal flows including payment, and the register and
+  login pages, were **not clicked through by a person**; the team should do one end-to-end click-through before a demo.
 - Fairness: exactly one winner per berth every time, but the winner is not predictable or fair. There is no
   waitlist (Phase 10 was optional and was not built).
 - Engine test aids: the 50 ms sleep in Scenario 1 widens the race window on purpose.

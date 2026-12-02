@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADDS - Login</title>
+<link rel="stylesheet" href="/css/adds.css">
+</head>
+<body>
+<main class="wrap narrow">
+  <h1 class="mt">Login</h1>
+  <div id="msg"></div>
+  <form class="card" id="login" autocomplete="on">
+    <div class="card-h"><b>Login</b></div>
+    <div class="card-b">
+      <label class="f" for="l-email">Email</label><input class="in mb" id="l-email" type="email" autocomplete="username" required>
+      <label class="f" for="l-pass">Password</label><input class="in mb" id="l-pass" type="password" autocomplete="current-password" required>
+      <div id="l-msg"></div>
+      <button class="btn btn-primary mt" type="submit">Sign in</button>
+      <p class="hint">Test accounts: demo1@adds-demo.invalid to demo5@adds-demo.invalid, shared password adds-demo-2026.</p>
+    </div>
+  </form>
+  <p class="mt" id="to-register">If you do not have an account, please <a id="register-link" href="/register.html">register</a>.</p>
+</main>
+<script src="/js/adds.js"></script>
+<script>
+(async () => {
+  const $ = id => document.getElementById(id);
+  // Where to go after login: a same-site path from ?next= (checked by ADDS.safeNext), else the home page.
+  const next = ADDS.safeNext(ADDS.params().get('next')) || '/index.html';
+  const user = await ADDS.chrome('login');
+  if (user) { location.replace(next); return; }
+  $('l-email').focus();
+  $('login').addEventListener('submit', async e => {
+    e.preventDefault();
+    const r = await ADDS.api('POST', '/api/auth/login', { email: $('l-email').value.trim(), password: $('l-pass').value });
+    if (!r.ok) { $('l-pass').value = ''; ADDS.showError($('l-msg'), r); return; }
+    location.replace(next);
+  });
+})();
+</script>
+</body>
+</html>

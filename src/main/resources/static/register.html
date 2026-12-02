@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADDS - Register</title>
+<link rel="stylesheet" href="/css/adds.css">
+</head>
+<body>
+<main class="wrap narrow">
+  <h1 class="mt">Register</h1>
+  <div id="msg"></div>
+  <form class="card" id="register" autocomplete="on">
+    <div class="card-h"><b>Create an account</b></div>
+    <div class="card-b">
+      <label class="f" for="r-name">Full name</label><input class="in mb" id="r-name" maxlength="60" autocomplete="name" required>
+      <label class="f" for="r-email">Email</label><input class="in mb" id="r-email" type="email" autocomplete="email" required>
+      <label class="f" for="r-mobile">Mobile (10 digits, optional)</label><input class="in mb" id="r-mobile" inputmode="numeric" maxlength="10" autocomplete="tel">
+      <label class="f" for="r-pass">Password (8 to 72 characters)</label><input class="in mb" id="r-pass" type="password" minlength="8" autocomplete="new-password" required>
+      <div id="r-msg"></div>
+      <button class="btn btn-dark mt" type="submit" id="r-go">Create account</button>
+      <p class="hint">Nothing is sent to this email or mobile number.</p>
+    </div>
+  </form>
+  <p class="mt" id="to-login">Already have an account? <a id="login-link" href="/login.html">Log in.</a></p>
+</main>
+<!-- Shown only after a successful registration (201). OK, or about 3 seconds, goes to login.html. -->
+<div class="modal-back" id="reg-ok">
+  <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="reg-ok-t" aria-describedby="reg-ok-d">
+    <div class="modal-h"><span id="reg-ok-t">ADDS</span></div>
+    <div class="modal-b center">
+      <p id="reg-ok-d"><b>Successfully registered</b></p>
+      <button class="btn btn-primary mt" type="button" id="reg-ok-btn">OK</button>
+    </div>
+  </div>
+</div>
+<script src="/js/adds.js"></script>
+<script>
+(async () => {
+  const $ = id => document.getElementById(id);
+  await ADDS.chrome('register');
+  $('r-name').focus();
+  let done = false;
+  function toLogin() {
+    if (done) return;
+    done = true;
+    location.href = '/login.html';
+  }
+  $('register').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('r-msg').innerHTML = '';
+    $('r-go').disabled = true;
+    const body = { name: $('r-name').value.trim(), email: $('r-email').value.trim(), mobile: $('r-mobile').value.trim() || null, password: $('r-pass').value };
+    const r = await ADDS.api('POST', '/api/auth/register', body);
+    $('r-go').disabled = false;
+    // Failure: the error stays in the form, no pop-up.
+    if (!r.ok) { ADDS.showError($('r-msg'), r); return; }
+    // Success: registration does not sign the user in (the API sets no session cookie).
+    $('register').reset();
+    $('reg-ok').classList.add('show');
+    $('reg-ok-btn').focus();
+    $('reg-ok-btn').addEventListener('click', toLogin);
+    document.addEventListener('keydown', ev => { if (ev.key === 'Escape' || ev.key === 'Enter') toLogin(); });
+    setTimeout(toLogin, 3000);
+  });
+})();
+</script>
+</body>
+</html>

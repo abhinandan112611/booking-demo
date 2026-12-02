@@ -1,4 +1,4 @@
-/* ADDS shared front-end helpers: API calls, header/footer, login modal, formatting. Vanilla JS. */
+/* ADDS shared front-end helpers: API calls, header/footer, login redirect, formatting. Vanilla JS. */
 'use strict';
 
 const ADDS = (() => {
@@ -89,7 +89,7 @@ const ADDS = (() => {
       '<a href="/account.html" data-k="account">My Account</a>' +
       '<a href="/admin.html" data-k="admin">Admin</a>' +
       '<span class="who" id="adds-who"></span>' +
-      '<button class="btn-nav" id="adds-auth" type="button">Login / Register</button>' +
+      '<button class="btn-nav" id="adds-auth" type="button">Login</button>' +
       '</nav></div></header>';
     document.body.prepend(head);
     const a = head.querySelector('[data-k="' + active + '"]');
@@ -98,7 +98,6 @@ const ADDS = (() => {
     foot.className = 'site';
     foot.innerHTML = '<div class="wrap">' + esc(FOOTER) + '</div>';
     document.body.append(foot);
-    modalSetup();
     document.getElementById('adds-auth').addEventListener('click', async () => {
       if (me) {
         await api('POST', '/api/auth/logout');
@@ -106,7 +105,7 @@ const ADDS = (() => {
         renderWho();
         location.href = '/index.html';
       } else {
-        openLogin();
+        goLogin();
       }
     });
     tickClock();
@@ -139,51 +138,29 @@ const ADDS = (() => {
     const b = document.getElementById('adds-auth');
     if (!w || !b) return;
     w.textContent = me ? 'Welcome ' + me.name + (me.aadhaarVerified ? ' (Aadhaar verified)' : '') : '';
-    b.textContent = me ? 'Logout' : 'Login / Register';
+    b.textContent = me ? 'Logout' : 'Login';
   }
 
-  /* Login modal (also used before booking). */
-  let loginResolve = null;
-  function modalSetup() {
-    const m = document.createElement('div');
-    m.className = 'modal-back';
-    m.id = 'adds-login';
-    m.innerHTML =
-      '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="adds-login-t">' +
-      '<div class="modal-h"><span id="adds-login-t">LOGIN</span><button type="button" aria-label="Close" data-x>&times;</button></div>' +
-      '<form class="modal-b" id="adds-login-f">' +
-      '<label class="f" for="lg-email">Email</label><input class="in" id="lg-email" type="email" autocomplete="username" required>' +
-      '<label class="f" for="lg-pass">Password</label><input class="in" id="lg-pass" type="password" autocomplete="current-password" required>' +
-      '<div id="lg-msg"></div>' +
-      '<button class="btn btn-primary" style="width:100%" type="submit">SIGN IN</button>' +
-      '<p class="hint">Test accounts: demo1@adds-demo.invalid ... demo5@adds-demo.invalid, password adds-demo-2026. ' +
-      'New here? <a href="/account.html#register">Register</a>.</p></form></div>';
-    document.body.append(m);
-    m.querySelector('[data-x]').addEventListener('click', () => closeLogin(null));
-    m.addEventListener('click', e => { if (e.target === m) closeLogin(null); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && m.classList.contains('show')) closeLogin(null); });
-    m.querySelector('form').addEventListener('submit', async e => {
-      e.preventDefault();
-      const r = await api('POST', '/api/auth/login', { email: m.querySelector('#lg-email').value.trim(), password: m.querySelector('#lg-pass').value });
-      if (!r.ok) { showError(m.querySelector('#lg-msg'), r); return; }
-      me = r.data;
-      renderWho();
-      m.querySelector('#lg-pass').value = '';
-      closeLogin(me);
-    });
+  /* Login lives on its own page (login.html). Pages that need a session send the visitor there with
+     ?next=<this page>, and login.html returns to it afterwards. next is only ever a same-site path
+     (starts with one "/", not "//" or "/\"), so it cannot redirect to another site. */
+  function safeNext(v) {
+    const s = String(v || '');
+    if (!/^\/(?![\/\\])/.test(s)) return null;
+    if (/^\/(login|register)\.html/.test(s)) return null;
+    return s;
   }
-  function openLogin() {
-    const m = document.getElementById('adds-login');
-    m.querySelector('#lg-msg').innerHTML = '';
-    m.classList.add('show');
-    setTimeout(() => m.querySelector('#lg-email').focus(), 0);
-    return new Promise(res => { loginResolve = res; });
+  function loginUrl(next) {
+    const n = safeNext(next === undefined ? location.pathname + location.search + location.hash : next);
+    return '/login.html' + (n ? '?next=' + encodeURIComponent(n) : '');
   }
-  function closeLogin(user) {
-    document.getElementById('adds-login').classList.remove('show');
-    if (loginResolve) { loginResolve(user); loginResolve = null; }
+  function goLogin(next) { location.href = loginUrl(next); }
+  /* Returns the user when signed in; otherwise redirects to login.html and returns null. */
+  async function requireLogin(next) {
+    if (me) return me;
+    goLogin(next);
+    return null;
   }
-  async function requireLogin() { return me || openLogin(); }
 
   /* Station autocomplete: "NAME - CODE" values in a datalist; code() reads the code back. */
   function stationInput(input) {
@@ -210,6 +187,6 @@ const ADDS = (() => {
   }
 
   return { CLASS_NAMES, CLASS_ORDER, BERTHS, BERTH_NAMES, FOOTER, esc, api, key, money, time, day, longDay, stamp, dur, iso,
-    params, errText, showError, chrome, setServerTime, requireLogin, openLogin, stationInput, code,
+    params, errText, showError, chrome, setServerTime, requireLogin, goLogin, loginUrl, safeNext, stationInput, code,
     get me() { return me; }, refreshMe };
 })();

@@ -237,7 +237,7 @@
       // A definite answer (4xx) ends this request; the next try is a new request with a new key.
       if (res.status >= 400 && res.status < 500) holdKey = ADDS.key();
       ADDS.showError($('s1-msg'), res);
-      if (res.status === 401) ADDS.openLogin();
+      if (res.status === 401) ADDS.goLogin();
       if (mapMode() && (res.status === 409 || res.status === 400)) await loadMap();
       return;
     }

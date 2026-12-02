@@ -161,3 +161,7 @@ table.t th { background: #f0f3f6; font-weight: 700; }
   .timeline { grid-template-columns: 1fr; }
   .timeline .end, .timeline .dur { text-align: left; }
 }
+
+/* Step 13: single-form pages (login.html, register.html) and the centred registration pop-up */
+.wrap.narrow { max-width: 520px; }
+.center { text-align: center; }

@@ -10,30 +10,6 @@
 <main class="wrap">
   <h1 class="mt">My Account</h1>
   <div id="msg"></div>
-  <section id="signed-out" class="grid2 hidden">
-    <form class="card" id="login" autocomplete="on">
-      <div class="card-h"><b>Login</b></div>
-      <div class="card-b">
-        <label class="f" for="l-email">Email</label><input class="in mb" id="l-email" type="email" autocomplete="username" required>
-        <label class="f" for="l-pass">Password</label><input class="in mb" id="l-pass" type="password" autocomplete="current-password" required>
-        <div id="l-msg"></div>
-        <button class="btn btn-primary mt" type="submit">Sign in</button>
-        <p class="hint">Test accounts: demo1@adds-demo.invalid to demo5@adds-demo.invalid, shared password adds-demo-2026.</p>
-      </div>
-    </form>
-    <form class="card" id="register" autocomplete="on">
-      <div class="card-h"><b>Register</b></div>
-      <div class="card-b">
-        <label class="f" for="r-name">Full name</label><input class="in mb" id="r-name" maxlength="60" autocomplete="name" required>
-        <label class="f" for="r-email">Email</label><input class="in mb" id="r-email" type="email" autocomplete="email" required>
-        <label class="f" for="r-mobile">Mobile (10 digits, optional)</label><input class="in mb" id="r-mobile" inputmode="numeric" maxlength="10" autocomplete="tel">
-        <label class="f" for="r-pass">Password (8 to 72 characters)</label><input class="in mb" id="r-pass" type="password" minlength="8" autocomplete="new-password" required>
-        <div id="r-msg"></div>
-        <button class="btn btn-dark mt" type="submit">Create account</button>
-        <p class="hint">Nothing is sent to this email or mobile number.</p>
-      </div>
-    </form>
-  </section>
   <section id="signed-in" class="hidden">
     <div class="card">
       <div class="card-h"><b>Profile</b></div>
@@ -57,29 +33,16 @@
 (async () => {
   const $ = id => document.getElementById(id);
   let user = await ADDS.chrome('account');
+  // Login and registration have their own pages (login.html, register.html); this page needs a session.
+  if (!user && !(await ADDS.requireLogin())) { ADDS.showError($('msg'), 'Please log in to see your account.'); return; }
   function show() {
-    $('signed-out').classList.toggle('hidden', !!user);
-    $('signed-in').classList.toggle('hidden', !user);
-    if (!user) return;
+    $('signed-in').classList.remove('hidden');
     $('profile').innerHTML = '<p><b>' + ADDS.esc(user.name) + '</b><br>' + ADDS.esc(user.email) + '</p><a class="btn btn-ghost" href="/bookings.html">My bookings</a>';
     $('aadhaar-pill').innerHTML = user.aadhaarVerified ? '<span class="pill ok">Verified</span>' : '<span class="pill">Not verified</span>';
     $('verify').disabled = user.aadhaarVerified;
     $('unverify').disabled = !user.aadhaarVerified;
   }
   show();
-  $('login').addEventListener('submit', async e => {
-    e.preventDefault();
-    const r = await ADDS.api('POST', '/api/auth/login', { email: $('l-email').value.trim(), password: $('l-pass').value });
-    if (!r.ok) { ADDS.showError($('l-msg'), r); return; }
-    location.reload();
-  });
-  $('register').addEventListener('submit', async e => {
-    e.preventDefault();
-    const body = { name: $('r-name').value.trim(), email: $('r-email').value.trim(), mobile: $('r-mobile').value.trim() || null, password: $('r-pass').value };
-    const r = await ADDS.api('POST', '/api/auth/register', body);
-    if (!r.ok) { ADDS.showError($('r-msg'), r); return; }
-    location.reload();
-  });
   async function setFlag(v) {
     if (v && !$('consent').checked) { ADDS.showError($('a-msg'), 'Tick the box to confirm you understand this is simulated.'); return; }
     const r = await ADDS.api('POST', '/api/me/aadhaar-demo-verify', { verified: v });
@@ -91,7 +54,6 @@
   }
   $('verify').addEventListener('click', () => setFlag(true));
   $('unverify').addEventListener('click', () => setFlag(false));
-  if (location.hash === '#register' && !user) $('r-name').focus();
 })();
 </script>
 </body>

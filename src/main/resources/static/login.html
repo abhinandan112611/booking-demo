@@ -10,31 +10,68 @@
 <main class="wrap narrow">
   <h1 class="mt">Login</h1>
   <div id="msg"></div>
-  <form class="card" id="login" autocomplete="on">
+  <!-- novalidate: the inline messages below replace the browser's own bubbles.
+       method="post": even without scripts the password could never end up in the URL. -->
+  <form class="card" id="login" method="post" action="/login.html" autocomplete="on" novalidate>
     <div class="card-h"><b>Login</b></div>
     <div class="card-b">
-      <label class="f" for="l-email">Email</label><input class="in mb" id="l-email" type="email" autocomplete="username" required>
-      <label class="f" for="l-pass">Password</label><input class="in mb" id="l-pass" type="password" autocomplete="current-password" required>
-      <div id="l-msg"></div>
-      <button class="btn btn-primary mt" type="submit">Sign in</button>
+      <div class="fld">
+        <label class="f" for="l-email">Email</label>
+        <input class="in" id="l-email" type="email" maxlength="254" autocomplete="username" inputmode="email" placeholder="name@example.com" required aria-describedby="l-email-hint l-email-err">
+        <p class="hint fhint" id="l-email-hint">The email you registered with, e.g. name@example.com.</p>
+        <p class="field-err" id="l-email-err" role="alert"></p>
+      </div>
+      <div class="fld">
+        <label class="f" for="l-pass">Password</label>
+        <div class="pw">
+          <input class="in" id="l-pass" type="password" maxlength="72" autocomplete="current-password" placeholder="Your password" required aria-describedby="l-pass-hint l-pass-err">
+          <button class="btn btn-ghost pw-toggle" type="button" id="l-pass-toggle" aria-controls="l-pass" aria-pressed="false" aria-label="Show password">Show</button>
+        </div>
+        <p class="hint fhint" id="l-pass-hint">Required.</p>
+        <p class="field-err" id="l-pass-err" role="alert"></p>
+      </div>
+      <div id="l-msg" role="alert"></div>
+      <button class="btn btn-primary mt" type="submit" id="l-go">Sign in</button>
       <p class="hint">Test accounts: demo1@adds-demo.invalid to demo5@adds-demo.invalid, shared password adds-demo-2026.</p>
     </div>
   </form>
   <p class="mt" id="to-register">If you do not have an account, please <a id="register-link" href="/register.html">register</a>.</p>
 </main>
 <script src="/js/adds.js"></script>
+<script src="/js/adds-auth.js"></script>
 <script>
 (async () => {
   const $ = id => document.getElementById(id);
+  const V = ADDS_AUTH;
   // Where to go after login: a same-site path from ?next= (checked by ADDS.safeNext), else the home page.
   const next = ADDS.safeNext(ADDS.params().get('next')) || '/index.html';
   const user = await ADDS.chrome('login');
   if (user) { location.replace(next); return; }
+  const fields = [[$('l-email'), V.checkLoginEmail], [$('l-pass'), V.checkLoginPassword]]
+    .map(([input, check]) => ({ input, run: V.bind(input, check) }));
+  V.passwordToggle($('l-pass-toggle'), $('l-pass'));
   $('l-email').focus();
+  let busy = false;
   $('login').addEventListener('submit', async e => {
     e.preventDefault();
-    const r = await ADDS.api('POST', '/api/auth/login', { email: $('l-email').value.trim(), password: $('l-pass').value });
-    if (!r.ok) { $('l-pass').value = ''; ADDS.showError($('l-msg'), r); return; }
+    if (busy) return;
+    $('l-msg').innerHTML = '';
+    const bad = fields.filter(f => !f.run());
+    if (bad.length) { bad[0].input.focus(); return; }
+    busy = true;
+    $('l-go').textContent = 'Signing in...';
+    const r = await ADDS.api('POST', '/api/auth/login', { email: V.javaTrim($('l-email').value), password: $('l-pass').value });
+    busy = false;
+    $('l-go').textContent = 'Sign in';
+    if (!r.ok) {
+      $('l-pass').value = '';
+      // Every 401 (unknown email, wrong password, account without a password) gets the same text,
+      // so the page never tells whether an email is registered.
+      if (r.status === 401) ADDS.showError($('l-msg'), 'Email or password is incorrect.');
+      else ADDS.showError($('l-msg'), r);
+      $('l-pass').focus();
+      return;
+    }
     location.replace(next);
   });
 })();

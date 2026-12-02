@@ -1,0 +1,98 @@
+ADDS Step 13b probes  2026-12-02 06:58:08 +0530
+App pool connected to database: addsdb_test
+PASS  app runs on addsdb_test
+
+== 1. register.html: hint, placeholder, attributes and error element for every field
+PASS  register.html contains: <form class="card" id="register" method="post" action="/register.html" autocomplete="on" novalidate>
+PASS  register.html contains: <script src="/js/adds-auth.js"></script>
+PASS  register.html contains: id="r-name" type="text" maxlength="60" autocomplete="name" placeholder="Asha Rao" required aria-describedby="r-name-hint r-name-err"
+PASS  register.html contains: id="r-name-hint">Letters A-Z and single spaces between words, 1 to 60 characters. Example: Asha Rao</p>
+PASS  register.html contains: id="r-email" type="email" maxlength="254" autocomplete="email" inputmode="email" placeholder="name@example.com" required aria-describedby="r-email-hint r-email-err"
+PASS  register.html contains: id="r-email-hint">Format name@example.com, up to 254 characters. Nothing is sent to this address.</p>
+PASS  register.html contains: id="r-mobile" type="tel" maxlength="10" autocomplete="tel-national" inputmode="numeric" placeholder="9876543210" aria-describedby="r-mobile-hint r-mobile-err"
+PASS  register.html contains: id="r-mobile-hint">Optional. Exactly 10 digits, no spaces and no +91. Nothing is sent to this number.</p>
+PASS  register.html contains: id="r-pass" type="password" maxlength="72" autocomplete="new-password" placeholder="At least 8 characters" required aria-describedby="r-pass-hint r-pass-err"
+PASS  register.html contains: id="r-pass-hint">8 to 72 characters; any letters, digits or symbols. Letters outside A-Z count as 2 to 4 of the 72.</p>
+PASS  register.html contains: <p class="field-err" id="r-name-err" role="alert"></p>
+PASS  register.html contains: <p class="field-err" id="r-email-err" role="alert"></p>
+PASS  register.html contains: <p class="field-err" id="r-mobile-err" role="alert"></p>
+PASS  register.html contains: <p class="field-err" id="r-pass-err" role="alert"></p>
+PASS  register.html contains: id="r-pass-toggle" aria-controls="r-pass" aria-pressed="false" aria-label="Show password">Show</button>
+PASS  register.html contains: <div id="r-msg" role="alert"></div>
+PASS  register.html contains: const FIELD_OF = { NAME_INVALID: 'r-name', EMAIL_INVALID: 'r-email', MOBILE_INVALID: 'r-mobile', PASSWORD_INVALID: 'r-pass', EMAIL_TAKEN: 'r-email' };
+PASS  register.html contains: This email is already registered. <a href="/login.html">Log in</a> instead, or use another email.
+PASS  register.html contains: Please correct the 
+PASS  register.html does not contain: confirm
+PASS  register.html does not contain: disabled
+PASS  register.html contains: <b>Successfully registered</b>
+
+== 2. login.html
+PASS  login.html contains: <form class="card" id="login" method="post" action="/login.html" autocomplete="on" novalidate>
+PASS  login.html contains: <script src="/js/adds-auth.js"></script>
+PASS  login.html contains: id="l-email" type="email" maxlength="254" autocomplete="username" inputmode="email" placeholder="name@example.com" required aria-describedby="l-email-hint l-email-err"
+PASS  login.html contains: id="l-email-hint">The email you registered with, e.g. name@example.com.</p>
+PASS  login.html contains: id="l-pass" type="password" maxlength="72" autocomplete="current-password" placeholder="Your password" required aria-describedby="l-pass-hint l-pass-err"
+PASS  login.html contains: id="l-pass-hint">Required.</p>
+PASS  login.html contains: <p class="field-err" id="l-email-err" role="alert"></p>
+PASS  login.html contains: <p class="field-err" id="l-pass-err" role="alert"></p>
+PASS  login.html contains: id="l-pass-toggle" aria-controls="l-pass" aria-pressed="false" aria-label="Show password">Show</button>
+PASS  login.html contains: if (r.status === 401) ADDS.showError($('l-msg'), 'Email or password is incorrect.');
+PASS  login.html contains: If you do not have an account, please <a id="register-link" href="/register.html">register</a>.
+PASS  login.html does not contain: disabled
+
+== 3. adds-auth.js messages (shown in the error elements)
+PASS  GET /js/adds-auth.js -> 200
+PASS  adds-auth.js contains: Enter your full name.
+PASS  adds-auth.js contains: Name: at most 60 characters.
+PASS  adds-auth.js contains: Name: letters A-Z only, with single spaces between words (no digits, dots or hyphens).
+PASS  adds-auth.js contains: Enter your email address.
+PASS  adds-auth.js contains: Email: at most 254 characters.
+PASS  adds-auth.js contains: Enter an email like name@example.com.
+PASS  adds-auth.js contains: Mobile: exactly 10 digits (0-9), no spaces, no +91; or leave it empty.
+PASS  adds-auth.js contains: Enter a password.
+PASS  adds-auth.js contains: Password: at least 8 characters (now 
+PASS  adds-auth.js contains: Password: too long (more than 72 bytes; letters outside A-Z count as 2 to 4).
+PASS  adds-auth.js contains: Enter your password.
+PASS  adds-auth.js contains: const EMAIL = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,180}\.[A-Za-z]{2,24}$/;
+PASS  adds-auth.js contains: const NAME = /^[A-Za-z]+( [A-Za-z]+)*$/;
+PASS  adds-auth.js contains: const MOBILE = /^[0-9]{10}$/;
+
+== 4. every href/src in every page and script resolves to 200
+PASS  link /account.html -> 200
+PASS  link /admin.html -> 200
+PASS  link /bookings.html -> 200
+PASS  link /css/adds.css -> 200
+PASS  link /index.html -> 200
+PASS  link /js/adds-auth.js -> 200
+PASS  link /js/adds.js -> 200
+PASS  link /login.html -> 200
+PASS  link /register.html -> 200
+
+SUMMARY part 1 pass=59 fail=0
+
+== 5. API answers unchanged (requestId removed from bodies)
+PASS  register bad name Asha R. -> 400 {"status":400,"error":"NAME_INVALID","message":"Name: 1-60 letters and single spaces."}
+PASS  register bad email asha@localhost -> 400 {"status":400,"error":"EMAIL_INVALID","message":"Enter a valid email address."}
+PASS  register bad mobile 98765 -> 400 {"status":400,"error":"MOBILE_INVALID","message":"Mobile: 10 digits."}
+PASS  register 7-char password -> 400 {"status":400,"error":"PASSWORD_INVALID","message":"Password: 8 to 72 characters."}
+PASS  register 73-char password -> 400 {"status":400,"error":"PASSWORD_INVALID","message":"Password: 8 to 72 characters."}
+PASS  register existing email demo1 -> 409 {"status":409,"error":"EMAIL_TAKEN","message":"An account with this email already exists."}
+PASS  login wrong password -> 401 {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong."}
+PASS  login NULL-hash user, empty password -> 401 {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong."}
+PASS  login NULL-hash user, some password -> 401 {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong."}
+PASS  login unknown email -> 401 {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong."}
+PASS  login empty password -> 401 {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong."}
+PASS  all five 401 bodies identical (only requestId differs)
+PASS  login demo1 correct password -> 200 {"id":1,"name":"Demo Account 1","email":"demo1@adds-demo.invalid","aadhaarVerified":false}
+
+== 6. no typed password in the app log or in any URL
+PASS  app log: a password used above appears 0 times (11 chars)
+PASS  app log: a password used above appears 0 times (16 chars)
+PASS  app log: a password used above appears 0 times (15 chars)
+PASS  app log: a password used above appears 0 times (12 chars)
+PASS  app log: a password used above appears 0 times (7 chars)
+PASS  app log: a password used above appears 0 times (73 chars)
+PASS  login.html never builds a URL from a password field
+PASS  register.html never builds a URL from a password field
+
+SUMMARY part 2 pass=21 fail=0

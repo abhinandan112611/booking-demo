@@ -1,0 +1,65 @@
+ADDS Phase 6 API probes (curl), app on addsdb_test, 2026-12-01T13:44:29Z. Bodies cut to 600 chars.
+[health] GET /api/health -> 200
+{"status":"UP","db":"UP","select1":1,"database":"addsdb_test","session":{"TimeZone":"Asia/Kolkata","lock_timeout":"2s","statement_timeout":"5s","idle_in_transaction_session_timeout":"10s"},"requestId":"45b34777-b87f-454e-875a-b00dcb313d39"}
+  CHECK health: expected 200, got 200 -> OK
+  CHECK database is addsdb_test -> OK
+  ADX01 run on 2026-12-11 = 16
+[hold-anon] POST /api/reservations/hold -> 401
+{"status":401,"error":"UNAUTHENTICATED","message":"Please log in.","requestId":"b800d81c-f12b-4b24-b84b-229fdcf5a88d"}
+  CHECK hold without session: expected 401, got 401 -> OK
+[login] POST /api/auth/login -> 200
+{"id":4,"name":"Demo Account 4","email":"demo4@adds-demo.invalid","aadhaarVerified":false}
+  CHECK demo4 login: expected 200, got 200 -> OK
+[hold-nokey] POST /api/reservations/hold -> 400
+{"status":400,"error":"IDEMPOTENCY_KEY_REQUIRED","message":"Header Idempotency-Key is required (8-64 letters, digits or dashes).","requestId":"c43a44a8-2437-4daa-a629-1b0f8b310fe2"}
+  CHECK hold without Idempotency-Key: expected 400, got 400 -> OK
+[hold-invalid] POST /api/reservations/hold -> 400
+{"status":400,"error":"VALIDATION_FAILED","message":"Please correct the highlighted fields.","requestId":"125fc2a3-c865-438e-83b7-6aa4b235f215","errors":["passengers: NO_ADULT"]}
+  CHECK hold without an adult: expected 400, got 400 -> OK
+[hold-tatkal-noaadhaar] POST /api/reservations/hold -> 403
+{"status":403,"error":"TATKAL_REQUIRES_AADHAAR","message":"Tatkal needs a verified Aadhaar flag (demo). Use the simulated Aadhaar verification first.","requestId":"4f74db4a-55e7-40c5-9afd-d69d3e68fa4b"}
+  CHECK Tatkal without Aadhaar flag: expected 403, got 403 -> OK
+[hold] POST /api/reservations/hold -> 201
+{"to":"PNBE","fare":{"note":"Demo fare formula, not an official fare.","total":1240.00,"totalGst":0.00,"totalBase":1240.00,"passengers":2,"perPassenger":{"gst":0.00,"total":620.00,"baseFare":620.00,"tatkalCharge":0.00},"totalTatkalCharge":0.00},"from":"NDLS","quota":"GENERAL","runId":16,"state":"PENDING","berths":[{"berth":1,"coach":"S1","berthType":"LB","passenger":"Asha Rao"},{"berth":2,"coach":"S1","berthType":"MB","passenger":"Ravi Kumar"}],"arrival":"2026-12-12T10:00:00","draftId":"2ce6b32e-81e9-48e3-970b-abcd1300b639","trainNo":"ADX01","classCode":"SL","departure":"2026-12-11T20:00:00","
+  CHECK hold 2 passengers: expected 201, got 201 -> OK
+[hold-replay] POST /api/reservations/hold -> 201
+{"to":"PNBE","fare":{"note":"Demo fare formula, not an official fare.","total":1240.00,"totalGst":0.00,"totalBase":1240.00,"passengers":2,"perPassenger":{"gst":0.00,"total":620.00,"baseFare":620.00,"tatkalCharge":0.00},"totalTatkalCharge":0.00},"from":"NDLS","quota":"GENERAL","runId":16,"state":"PENDING","berths":[{"berth":1,"coach":"S1","berthType":"LB","passenger":"Asha Rao"},{"berth":2,"coach":"S1","berthType":"MB","passenger":"Ravi Kumar"}],"arrival":"2026-12-12T10:00:00","draftId":"2ce6b32e-81e9-48e3-970b-abcd1300b639","trainNo":"ADX01","classCode":"SL","departure":"2026-12-11T20:00:00","
+  CHECK same key replay: expected 201, got 201 -> OK
+  CHECK replay body byte-identical to first response -> OK
+[pay-bad-outcome] POST /api/reservations/2ce6b32e-81e9-48e3-970b-abcd1300b639/pay -> 400
+{"status":400,"error":"OUTCOME_INVALID","message":"outcome must be SUCCESS, FAILURE or TIMEOUT (simulated).","requestId":"b08f4730-c263-4394-9248-ba507c7eacaf"}
+  CHECK pay invalid outcome: expected 400, got 400 -> OK
+[pay] POST /api/reservations/2ce6b32e-81e9-48e3-970b-abcd1300b639/pay -> 200
+{"pnr":"1000000002","state":"PAID","status":"CONFIRMED","draftId":"2ce6b32e-81e9-48e3-970b-abcd1300b639","message":"Simulated payment successful. DEMO - not a valid travel document.","totalFare":1240.00,"passengers":2}
+  CHECK pay success: expected 200, got 200 -> OK
+[pay-replay] POST /api/reservations/2ce6b32e-81e9-48e3-970b-abcd1300b639/pay -> 200
+{"pnr":"1000000002","state":"PAID","status":"CONFIRMED","draftId":"2ce6b32e-81e9-48e3-970b-abcd1300b639","message":"Simulated payment successful. DEMO - not a valid travel document.","totalFare":1240.00,"passengers":2}
+  CHECK pay replay same key: expected 200, got 200 -> OK
+  CHECK pay replay byte-identical -> OK
+[pay-again] POST /api/reservations/2ce6b32e-81e9-48e3-970b-abcd1300b639/pay -> 409
+{"error":"ALREADY_PROCESSED","status":409,"message":"This booking draft is already PAID."}
+  CHECK second pay, other key: expected 409, got 409 -> OK
+[hold2] POST /api/reservations/hold -> 201
+{"to":"PNBE","fare":{"note":"Demo fare formula, not an official fare.","total":1240.00,"totalGst":0.00,"totalBase":1240.00,"passengers":2,"perPassenger":{"gst":0.00,"total":620.00,"baseFare":620.00,"tatkalCharge":0.00},"totalTatkalCharge":0.00},"from":"NDLS","quota":"GENERAL","runId":16,"state":"PENDING","berths":[{"berth":4,"coach":"S1","berthType":"LB","passenger":"Asha Rao"},{"berth":3,"coach":"S1","berthType":"UB","passenger":"Ravi Kumar"}],"arrival":"2026-12-12T10:00:00","draftId":"512cfbb1-451c-44c1-b8d5-3c83f43b1558","trainNo":"ADX01","classCode":"SL","departure":"2026-12-11T20:00:00","
+  CHECK second hold: expected 201, got 201 -> OK
+[pay-failure] POST /api/reservations/512cfbb1-451c-44c1-b8d5-3c83f43b1558/pay -> 200
+{"state":"FAILED","draftId":"512cfbb1-451c-44c1-b8d5-3c83f43b1558","message":"Simulated payment failure. No booking was made. The held berths become free when the hold expires."}
+  CHECK simulated payment failure: expected 200, got 200 -> OK
+[pay-unknown] POST /api/reservations/00000000-0000-0000-0000-000000000000/pay -> 404
+{"status":404,"error":"NOT_FOUND","message":"Booking draft not found.","requestId":"77c921ab-6b75-44b3-b36e-7945bc88ba5a"}
+  CHECK unknown draft: expected 404, got 404 -> OK
+[history] GET /api/reservations -> 200
+[{"pnr":"1000000002","status":"CONFIRMED","trainNo":"ADX01","trainName":"ADDS Express 1","from":"NDLS","fromName":"NEW DELHI","to":"PNBE","toName":"PATNA JN","classCode":"SL","quota":"GENERAL","departureFromOrigin":"2026-12-11T20:00:00","baseFare":1240.00,"tatkalCharge":0.00,"totalFare":1240.00,"bookedAt":"2026-12-01T19:14:30.838055","cancelledAt":null,"passengers":[{"bookingId":3,"name":"Asha Rao","age":34,"gender":"F","coach":"S1","berth":1,"berthType":"LB","status":"CONFIRMED","fareShare":620.00,"refundAmount":null},{"bookingId":4,"name":"Ravi Kumar","age":9,"gender":"M","coach":"S1","berth
+  CHECK history: expected 200, got 200 -> OK
+[pnr] GET /api/pnr/1000000002 -> 200
+{"pnr":"1000000002","status":"CONFIRMED","trainNo":"ADX01","trainName":"ADDS Express 1","from":"NDLS","fromName":"NEW DELHI","to":"PNBE","toName":"PATNA JN","classCode":"SL","quota":"GENERAL","departureFromOrigin":"2026-12-11T20:00:00","baseFare":1240.00,"tatkalCharge":0.00,"totalFare":1240.00,"bookedAt":"2026-12-01T19:14:30.838055","cancelledAt":null,"passengers":[{"bookingId":3,"name":"Asha Rao","age":34,"gender":"F","coach":"S1","berth":1,"berthType":"LB","status":"CONFIRMED","fareShare":620.00,"refundAmount":null},{"bookingId":4,"name":"Ravi Kumar","age":9,"gender":"M","coach":"S1","berth"
+  CHECK pnr status: expected 200, got 200 -> OK
+[pnr-bad] GET /api/pnr/12AB -> 400
+{"status":400,"error":"PNR_INVALID","message":"PNR is 10 digits.","requestId":"79c068fd-092e-4d11-b9fa-373e195a094d"}
+  CHECK pnr bad format: expected 400, got 400 -> OK
+[pnr-unknown] GET /api/pnr/9999999999 -> 404
+{"status":404,"error":"NOT_FOUND","message":"PNR not found.","requestId":"e03073ae-19ca-4d37-976a-e04db9d1dcb8"}
+  CHECK pnr unknown: expected 404, got 404 -> OK
+  PNR=1000000002
+SUMMARY: checks OK=19 MISMATCH=0
+RESULT: PASS (every status as expected)

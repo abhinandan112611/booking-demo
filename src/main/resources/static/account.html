@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADDS - My Account</title>
+<link rel="stylesheet" href="/css/adds.css">
+</head>
+<body>
+<main class="wrap">
+  <h1 class="mt">My Account</h1>
+  <div id="msg"></div>
+  <section id="signed-in" class="hidden">
+    <div class="card">
+      <div class="card-h"><b>Profile</b></div>
+      <div class="card-b" id="profile"></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><b>Aadhaar verification</b><span id="aadhaar-pill"></span></div>
+      <div class="card-b">
+        <p class="notice" id="aadhaar-notice">Simulated. Do not enter real card, bank, Aadhaar or phone details.</p>
+        <p class="hint mt">ADDS never asks for, stores or checks an Aadhaar number. The button only sets a flag on your account. Tatkal booking needs this flag.</p>
+        <label class="chk row mt"><input type="checkbox" id="consent"> I understand this verification is simulated.</label>
+        <div id="a-msg" class="mt"></div>
+        <div class="row mt"><button class="btn btn-primary" type="button" id="verify">Verify Aadhaar</button>
+          <button class="btn btn-ghost" type="button" id="unverify">Remove verification</button></div>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="/js/adds.js"></script>
+<script>
+(async () => {
+  const $ = id => document.getElementById(id);
+  let user = await ADDS.chrome('account');
+  // Login and registration have their own pages (login.html, register.html); this page needs a session.
+  if (!user && !(await ADDS.requireLogin())) { ADDS.showError($('msg'), 'Please log in to see your account.'); return; }
+  function show() {
+    $('signed-in').classList.remove('hidden');
+    $('profile').innerHTML = '<p><b>' + ADDS.esc(user.name) + '</b><br>' + ADDS.esc(user.email) + '</p><a class="btn btn-ghost" href="/bookings.html">My bookings</a>';
+    $('aadhaar-pill').innerHTML = user.aadhaarVerified ? '<span class="pill ok">Verified</span>' : '<span class="pill">Not verified</span>';
+    $('verify').disabled = user.aadhaarVerified;
+    $('unverify').disabled = !user.aadhaarVerified;
+  }
+  show();
+  async function setFlag(v) {
+    if (v && !$('consent').checked) { ADDS.showError($('a-msg'), 'Tick the box to confirm you understand this is simulated.'); return; }
+    const r = await ADDS.api('POST', '/api/me/aadhaar-demo-verify', { verified: v });
+    if (!r.ok) { ADDS.showError($('a-msg'), r); return; }
+    user = r.data;
+    $('a-msg').innerHTML = '<div class="okbox">' + (v ? 'Verification set. You can now book Tatkal.' : 'Verification removed.') + '</div>';
+    await ADDS.refreshMe();
+    show();
+  }
+  $('verify').addEventListener('click', () => setFlag(true));
+  $('unverify').addEventListener('click', () => setFlag(false));
+})();
+</script>
+</body>
+</html>

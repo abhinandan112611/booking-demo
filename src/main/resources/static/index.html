@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADDS - Book Ticket</title>
+<link rel="stylesheet" href="/css/adds.css">
+</head>
+<body>
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <div class="tabs" role="tablist">
+          <button type="button" class="on" id="tab-book" role="tab" aria-selected="true">Book Ticket</button>
+          <button type="button" id="tab-pnr" role="tab" aria-selected="false">PNR Status</button>
+        </div>
+        <form class="book-card" id="book-form" autocomplete="off">
+          <h2>BOOK TICKET</h2>
+          <div class="ft">
+            <div><label class="f" for="from">From</label><input class="in" id="from" placeholder="Station name or code" required></div>
+            <button class="swap" type="button" id="swap" aria-label="Swap From and To">&#8644;</button>
+            <div><label class="f" for="to">To</label><input class="in" id="to" placeholder="Station name or code" required></div>
+          </div>
+          <div class="grid2 mt">
+            <div><label class="f" for="date">Journey date *</label><input class="in" id="date" type="date" required></div>
+            <div><label class="f" for="cls">Class</label>
+              <select class="in" id="cls"><option value="">All Classes</option></select></div>
+          </div>
+          <div class="grid2 mt">
+            <div><label class="f" for="quota">Quota</label>
+              <select class="in" id="quota"><option value="GENERAL">GENERAL</option><option value="TATKAL">TATKAL</option></select></div>
+            <div><label class="f">&nbsp;</label><p class="hint" style="margin:6px 0 0">Only General and Tatkal quotas are offered.</p></div>
+          </div>
+          <div id="book-msg" class="mt"></div>
+          <div style="text-align:center" class="mt"><button class="btn btn-primary" type="submit">Search Trains</button></div>
+          <p class="hint mt">Try NEW DELHI - NDLS to PATNA JN - PNBE, or MUMBAI CST - CSTM to PUNE JN - PUNE (train numbers ADX01-ADX07, ADD01-ADD03).</p>
+        </form>
+        <form class="book-card hidden" id="pnr-form" autocomplete="off">
+          <h2>PNR STATUS</h2>
+          <label class="f" for="pnr">PNR number (10 digits)</label>
+          <input class="in" id="pnr" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required>
+          <p class="hint">For privacy, PNR status shows only your own bookings, so you need to be logged in.</p>
+          <div id="pnr-msg"></div>
+          <div style="text-align:center" class="mt"><button class="btn btn-primary" type="submit">Get Status</button></div>
+        </form>
+      </div>
+      <div class="hero-copy">
+        <h1>ADDS</h1>
+        <p>Safe seat booking under heavy load: one berth, one confirmed passenger.</p>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="/js/adds.js"></script>
+<script>
+(async () => {
+  await ADDS.chrome(location.hash === '#pnr' ? 'pnr' : 'home');
+  const $ = id => document.getElementById(id);
+  ADDS.CLASS_ORDER.forEach(c => $('cls').insertAdjacentHTML('beforeend', '<option value="' + c + '">' + ADDS.esc(ADDS.CLASS_NAMES[c]) + '</option>'));
+  ADDS.stationInput($('from'));
+  ADDS.stationInput($('to'));
+  const p = ADDS.params();
+  const tomorrow = new Date(Date.now() + 86400000);
+  $('date').value = p.get('date') || ADDS.iso(tomorrow);
+  $('date').min = ADDS.iso(new Date());
+  if (p.get('from')) $('from').value = p.get('from');
+  if (p.get('to')) $('to').value = p.get('to');
+  if (p.get('quota')) $('quota').value = p.get('quota');
+  $('swap').addEventListener('click', () => { const a = $('from').value; $('from').value = $('to').value; $('to').value = a; });
+
+  function tab(pnr) {
+    $('tab-pnr').classList.toggle('on', pnr); $('tab-book').classList.toggle('on', !pnr);
+    $('tab-pnr').setAttribute('aria-selected', pnr); $('tab-book').setAttribute('aria-selected', !pnr);
+    $('pnr-form').classList.toggle('hidden', !pnr); $('book-form').classList.toggle('hidden', pnr);
+  }
+  $('tab-book').addEventListener('click', () => tab(false));
+  $('tab-pnr').addEventListener('click', () => tab(true));
+  window.addEventListener('hashchange', () => tab(location.hash === '#pnr'));
+  if (location.hash === '#pnr') tab(true);
+
+  $('book-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const from = ADDS.code($('from').value), to = ADDS.code($('to').value);
+    if (from === to) { ADDS.showError($('book-msg'), 'From and To must be different stations.'); return; }
+    const q = new URLSearchParams({ from, to, date: $('date').value, quota: $('quota').value });
+    if ($('cls').value) q.set('class', $('cls').value);
+    location.href = '/trains.html?' + q;
+  });
+  $('pnr-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const pnr = $('pnr').value.trim();
+    if (!/^[0-9]{10}$/.test(pnr)) { ADDS.showError($('pnr-msg'), 'PNR is 10 digits.'); return; }
+    if (!(await ADDS.requireLogin('/bookings.html?pnr=' + pnr))) return;
+    location.href = '/bookings.html?pnr=' + pnr;
+  });
+})();
+</script>
+</body>
+</html>

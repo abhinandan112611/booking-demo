@@ -1,0 +1,7 @@
+[2026-12-01T13:43:30.429849300Z] Environment: Windows 11, Java 21.0.13, database addsdb_test
+[2026-12-01T13:43:30.439872400Z] R11 multi-passenger hold contention: run=145 class=2A quota=GENERAL free=34 users=30 berths_per_request=3 (start-gated virtual threads, pool 20)
+[2026-12-01T13:43:31.293838200Z] held_requests=11 unavailable_409=19 other=0
+[2026-12-01T13:43:31.302349100Z] berths returned=33 distinct=33 held in DB=33 free before=34 left free=1
+[2026-12-01T13:43:31.307870500Z] spurious UNAVAILABLE (refused while >= 3 berths were still free at the end)=0
+[2026-12-01T13:43:31.319876500Z] INVARIANT: berths with more than one CONFIRMED booking = 0 (0 rows: PASS)
+[2026-12-01T13:43:31.319876500Z] RESULT: PASS - no berth held twice, every success holds exactly 3, held <= free

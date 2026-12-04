@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADDS - My Bookings</title>
+<link rel="stylesheet" href="/css/adds.css">
+</head>
+<body>
+<main class="wrap">
+  <h1 class="mt">My Bookings</h1>
+  <div id="msg"></div>
+  <section id="ticket" class="hidden"></section>
+  <section id="cancel" class="card mt hidden"></section>
+  <section class="card mt">
+    <div class="card-h"><b>Booking history</b><span class="hint">Newest first</span></div>
+    <div class="card-b" id="list">Loading...</div>
+  </section>
+</main>
+<script src="/js/adds.js"></script>
+<script>
+(async () => {
+  const user = await ADDS.chrome('bookings');
+  const $ = id => document.getElementById(id);
+  if (!user && !(await ADDS.requireLogin())) { ADDS.showError($('msg'), 'Please log in to see your bookings.'); $('list').textContent = ''; return; }
+
+  const pill = s => '<span class="pill ' + (s === 'CONFIRMED' ? 'ok' : (s || '').includes('CANCELLED') ? 'bad' : '') + '">' + ADDS.esc(s) + '</span>';
+
+  async function loadList() {
+    const r = await ADDS.api('GET', '/api/reservations');
+    if (!r.ok) { ADDS.showError($('list'), r); return; }
+    if (!r.data.length) { $('list').innerHTML = 'No bookings yet. <a href="/index.html">Search trains</a>.'; return; }
+    $('list').innerHTML = '<table class="t"><tr><th>PNR</th><th>Train</th><th>Journey</th><th>Class / Quota</th><th>Departs (origin)</th><th>Total</th><th>Status</th><th></th></tr>' +
+      r.data.map(b => '<tr><td>' + ADDS.esc(b.pnr) + '</td><td>' + ADDS.esc(b.trainName) + ' (' + ADDS.esc(b.trainNo) + ')</td><td>' + ADDS.esc(b.from) + ' &rarr; ' + ADDS.esc(b.to) +
+        '</td><td>' + ADDS.esc(b.classCode) + ' / ' + ADDS.esc(b.quota) + '</td><td>' + ADDS.stamp(b.departureFromOrigin) + '</td><td>' + ADDS.money(b.totalFare) +
+        '</td><td>' + pill(b.status) + '</td><td><a href="?pnr=' + encodeURIComponent(b.pnr) + '">View</a></td></tr>').join('') + '</table>';
+  }
+
+  async function loadTicket(pnr) {
+    const r = await ADDS.api('GET', '/api/pnr/' + encodeURIComponent(pnr));
+    const box = $('ticket');
+    box.classList.remove('hidden');
+    if (!r.ok) { ADDS.showError(box, r); return; }
+    const t = r.data;
+    const confirmed = t.passengers.filter(x => x.status === 'CONFIRMED');
+    box.innerHTML = '<article class="card ticket mt"><div class="card-h"><span class="train-name">PNR ' + ADDS.esc(t.pnr) + ' &middot; ' + ADDS.esc(t.trainName) + ' (' + ADDS.esc(t.trainNo) + ')</span>' +
+      '<span class="hint">Not a valid travel document</span></div><div class="card-b">' +
+      '<p><b>' + ADDS.esc(t.fromName) + ' (' + ADDS.esc(t.from) + ')</b> &rarr; <b>' + ADDS.esc(t.toName) + ' (' + ADDS.esc(t.to) + ')</b> &middot; ' +
+      ADDS.esc(ADDS.CLASS_NAMES[t.classCode] || t.classCode) + ' &middot; ' + ADDS.esc(t.quota) + ' &middot; ' + pill(t.status) + '</p>' +
+      '<p class="hint">Train departs origin ' + ADDS.stamp(t.departureFromOrigin) + ' &middot; booked ' + ADDS.stamp(t.bookedAt) +
+      (t.cancelledAt ? ' &middot; cancelled ' + ADDS.stamp(t.cancelledAt) : '') + '</p>' +
+      '<table class="t"><tr><th>#</th><th>Name</th><th>Age</th><th>Gender</th><th>Coach / Berth</th><th>Status</th><th>Fare</th><th>Refund</th></tr>' +
+      t.passengers.map((x, i) => '<tr><td>' + (i + 1) + '</td><td>' + ADDS.esc(x.name) + '</td><td>' + x.age + '</td><td>' + ADDS.esc(x.gender) + '</td><td>' +
+        ADDS.esc(x.coach) + ' / ' + x.berth + ' (' + ADDS.esc(ADDS.BERTH_NAMES[x.berthType] || x.berthType) + ')</td><td>' + pill(x.status) + '</td><td>' + ADDS.money(x.fareShare) +
+        '</td><td>' + (x.refundAmount == null ? '-' : ADDS.money(x.refundAmount)) + '</td></tr>').join('') + '</table>' +
+      '<p class="mt"><b>Total fare:</b> ' + ADDS.money(t.totalFare) + (Number(t.tatkalCharge) > 0 ? ' (includes Tatkal charge ' + ADDS.money(t.tatkalCharge) + ')' : '') + '</p>' +
+      '<div class="row">' + (confirmed.length ? '<button class="btn btn-danger" type="button" id="start-cancel">Cancel ticket / passengers</button>' : '') +
+      '<button class="btn btn-ghost" type="button" onclick="window.print()">Print</button></div></div></article>';
+    const b = $('start-cancel');
+    if (b) b.addEventListener('click', () => showCancel(t, confirmed));
+  }
+
+  function showCancel(t, confirmed) {
+    const c = $('cancel');
+    c.classList.remove('hidden');
+    c.innerHTML = '<div class="card-h"><b>Cancel and refund</b><span class="hint">PNR ' + ADDS.esc(t.pnr) + '</span></div><div class="card-b">' +
+      '<p>Select the passengers to cancel. The refund is worked out with the cancellation rules at the moment you confirm.</p>' +
+      confirmed.map(x => '<label class="chk row"><input type="checkbox" value="' + x.bookingId + '" checked> ' + ADDS.esc(x.name) + ' &middot; ' + ADDS.esc(x.coach) + '/' + x.berth + '</label>').join('') +
+      '<div class="row mt"><button class="btn btn-ghost" type="button" id="preview">Show refund</button></div><div id="pv" class="mt"></div></div>';
+    c.scrollIntoView({ behavior: 'smooth' });
+    const ids = () => [...c.querySelectorAll('input:checked')].map(i => Number(i.value));
+    $('preview').addEventListener('click', async () => {
+      const sel = ids();
+      if (!sel.length) { ADDS.showError($('pv'), 'Select at least one passenger.'); return; }
+      const q = sel.map(i => 'bookingIds=' + i).join('&');
+      const r = await ADDS.api('GET', '/api/reservations/' + encodeURIComponent(t.pnr) + '/refund-preview?' + q);
+      if (!r.ok) { ADDS.showError($('pv'), r); return; }
+      $('pv').innerHTML = refundTable(r.data) + '<div class="row mt"><button class="btn btn-danger" type="button" id="confirm">Confirm cancellation</button>' +
+        '<span class="hint">Refund shown is a preview; the final amount uses the time of confirmation.</span></div>';
+      $('confirm').addEventListener('click', async () => {
+        $('confirm').disabled = true;
+        const res = await ADDS.api('POST', '/api/reservations/' + encodeURIComponent(t.pnr) + '/cancel', { bookingIds: sel });
+        if (!res.ok) { ADDS.showError($('pv'), res); return; }
+        $('pv').innerHTML = '<div class="okbox">Cancelled. Refund total ' + ADDS.money(res.data.refundTotal) + '. Reservation is now ' +
+          ADDS.esc(res.data.reservationStatus) + '.</div>' + refundTable(res.data);
+        c.querySelectorAll('input, #preview').forEach(x => { x.disabled = true; });
+        await loadTicket(t.pnr);
+        await loadList();
+      });
+    });
+  }
+
+  function refundTable(d) {
+    return '<table class="t"><tr><th>Passenger</th><th>Fare</th><th>Deduction</th><th>Refund</th><th>Rule</th></tr>' +
+      d.passengers.map(x => '<tr><td>' + ADDS.esc(x.name) + '</td><td>' + ADDS.money(x.fare) + '</td><td>' + ADDS.money(x.deduction) + '</td><td><b>' + ADDS.money(x.refund) +
+        '</b></td><td>' + ADDS.esc(slab(x.slab)) + '</td></tr>').join('') +
+      '<tr><td colspan="3"><b>Total refund</b></td><td colspan="2"><b>' + ADDS.money(d.refundTotal) + '</b></td></tr></table>';
+  }
+  function slab(s) {
+    return ({ FLAT: 'More than 72 h before departure: flat charge', PCT_72_24: '72 to 24 h: 25% (at least the flat charge)',
+      PCT_24_8: '24 to 8 h: 50% (at least the flat charge)', NO_REFUND: 'Less than 8 h before departure: no refund', TATKAL: 'Confirmed Tatkal: no refund' })[s] || s;
+  }
+
+  const pnr = ADDS.params().get('pnr');
+  if (pnr) await loadTicket(pnr);
+  await loadList();
+})();
+</script>
+</body>
+</html>

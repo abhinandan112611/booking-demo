@@ -1,0 +1,101 @@
+ADDS Step 13 probes  2026-12-02 06:41:10 +0530
+App pool connected to database: addsdb_test
+PASS  app runs on addsdb_test
+
+== 1. every page returns 200, loads adds.js (header + footer are injected by it)
+pages: account.html admin.html book.html bookings.html index.html login.html register.html trains.html
+PASS  GET /account.html -> 200
+PASS  /account.html contains: <script src="/js/adds.js"></script>
+PASS  GET /admin.html -> 200
+PASS  /admin.html contains: <script src="/js/adds.js"></script>
+PASS  GET /book.html -> 200
+PASS  /book.html contains: <script src="/js/adds.js"></script>
+PASS  GET /bookings.html -> 200
+PASS  /bookings.html contains: <script src="/js/adds.js"></script>
+PASS  GET /index.html -> 200
+PASS  /index.html contains: <script src="/js/adds.js"></script>
+PASS  GET /login.html -> 200
+PASS  /login.html contains: <script src="/js/adds.js"></script>
+PASS  GET /register.html -> 200
+PASS  /register.html contains: <script src="/js/adds.js"></script>
+PASS  GET /trains.html -> 200
+PASS  /trains.html contains: <script src="/js/adds.js"></script>
+PASS  adds.js contains: const FOOTER = 'ADDS is a student project with synthetic data. Payments, Aadhaar and OTP are simulated.'
+PASS  adds.js contains: id="adds-auth" type="button">Login</button>
+PASS  adds.js contains: b.textContent = me ? 'Logout' : 'Login';
+PASS  adds.js contains: return '/login.html' + (n ? '?next=' + encodeURIComponent(n) : '');
+
+== 2. login.html
+PASS  login.html contains: <title>ADDS - Login</title>
+PASS  login.html contains: id="login"
+PASS  login.html contains: If you do not have an account, please <a id="register-link" href="/register.html">register</a>.
+PASS  login.html does not contain: id="register"
+PASS  login.html does not contain: r-name
+
+== 3. register.html
+PASS  register.html contains: <title>ADDS - Register</title>
+PASS  register.html contains: id="register"
+PASS  register.html contains: Already have an account? <a id="login-link" href="/login.html">Log in.</a>
+PASS  register.html contains: <div class="modal-back" id="reg-ok">
+PASS  register.html contains: role="alertdialog" aria-modal="true"
+PASS  register.html contains: <b>Successfully registered</b>
+PASS  register.html contains: id="reg-ok-btn">OK</button>
+PASS  register.html contains: setTimeout(toLogin, 3000);
+PASS  register.html contains: location.href = '/login.html';
+PASS  register.html contains: if (!r.ok) { ADDS.showError($('r-msg'), r); return; }
+PASS  register.html does not contain: id="login"
+PASS  register.html does not contain: /api/auth/login
+
+== 4. old combined page and links are gone
+PASS  account.html does not contain: id="login"
+PASS  account.html does not contain: id="register"
+PASS  account.html does not contain: /api/auth/register
+PASS  account.html does not contain: signed-out
+PASS  /account.html does not contain: #register
+PASS  /account.html does not contain: Login / Register
+PASS  /account.html does not contain: openLogin
+PASS  /admin.html does not contain: #register
+PASS  /admin.html does not contain: Login / Register
+PASS  /admin.html does not contain: openLogin
+PASS  /book.html does not contain: #register
+PASS  /book.html does not contain: Login / Register
+PASS  /book.html does not contain: openLogin
+PASS  /bookings.html does not contain: #register
+PASS  /bookings.html does not contain: Login / Register
+PASS  /bookings.html does not contain: openLogin
+PASS  /index.html does not contain: #register
+PASS  /index.html does not contain: Login / Register
+PASS  /index.html does not contain: openLogin
+PASS  /login.html does not contain: #register
+PASS  /login.html does not contain: Login / Register
+PASS  /login.html does not contain: openLogin
+PASS  /register.html does not contain: #register
+PASS  /register.html does not contain: Login / Register
+PASS  /register.html does not contain: openLogin
+PASS  /trains.html does not contain: #register
+PASS  /trains.html does not contain: Login / Register
+PASS  /trains.html does not contain: openLogin
+PASS  adds.js does not contain: Login / Register
+PASS  adds.js does not contain: #register
+PASS  adds.js does not contain: openLogin
+PASS  adds.js does not contain: modalSetup
+
+== 5. every href/src in every page and in adds.js resolves to 200
+PASS  link /account.html -> 200
+PASS  link /admin.html -> 200
+PASS  link /bookings.html -> 200
+PASS  link /css/adds.css -> 200
+PASS  link /index.html -> 200
+PASS  link /js/adds.js -> 200
+PASS  link /login.html -> 200
+PASS  link /register.html -> 200
+
+== 6. backend unchanged: register sets no session, login does, NULL hash -> 401
+PASS  POST /api/auth/register new user -> 201 (step13-1796173876@adds-demo.invalid)
+PASS  register response sets no cookie (not logged in automatically)
+PASS  register same email again -> 409 (page shows error in form): {"status":409,"error":"EMAIL_TAKEN","message":"An account with this email already exists.","requestId":"69fcd36a-900a-494d-92ba-493d93e23324"}
+PASS  login with the new account -> 200
+PASS  login sets the session cookie: Set-Cookie: ADDS_SESSION=<token>; Path=/; Max-Age=28800; Expires=Wed, 02 Dec 2026 09:11:17 GMT; HttpOnly; SameSite=Lax
+PASS  NULL-hash user, empty password -> 401
+
+SUMMARY pass=84 fail=0

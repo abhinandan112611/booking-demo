@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADDS - Booking</title>
+<link rel="stylesheet" href="/css/adds.css">
+</head>
+<body>
+<main class="wrap">
+  <div class="steps" aria-label="Booking steps">
+    <div class="step on" id="st1"><div class="n">1</div>Passenger Details</div>
+    <div class="step" id="st2"><div class="n">2</div>Review Journey</div>
+    <div class="step" id="st3"><div class="n">3</div>Payment</div>
+  </div>
+  <div class="book-grid">
+    <div>
+      <div id="msg"></div>
+      <div class="card" id="journey"><div class="card-b">Loading train...</div></div>
+
+      <!-- Step 1 -->
+      <form id="s1" class="card mt" autocomplete="off" novalidate>
+        <div class="card-h"><b>Passenger Details</b><span class="hint" id="maxp"></span></div>
+        <div class="card-b">
+          <div id="tatkal-note" class="notice mb hidden"></div>
+          <div class="pax hint" aria-hidden="true"><span>Full name as per ID</span><span>Age</span><span>Gender</span><span>Berth preference</span><span></span></div>
+          <div id="pax"></div>
+          <div class="row mt"><button class="btn btn-ghost btn-sm" type="button" id="add">+ Add Passenger</button>
+            <span class="hint">At least one passenger aged 12 or more. Every listed passenger gets a berth (children under 5 travel without a ticket and are not listed).</span></div>
+          <fieldset class="seatpick mt">
+            <legend><b>Berths</b></legend>
+            <label class="chk row"><input type="radio" name="pick" value="auto" checked> Auto-assign <span class="hint">(uses each passenger's berth preference when possible)</span></label>
+            <label class="chk row"><input type="radio" name="pick" value="map"> Choose berths on the coach map</label>
+            <div id="map-box" class="hidden mt">
+              <div class="row"><label class="f" for="coach">Coach</label><select class="in" id="coach" style="max-width:140px"></select>
+                <button class="btn btn-ghost btn-sm" type="button" id="map-refresh">Refresh map</button>
+                <span class="hint" id="map-count"></span></div>
+              <div class="legend hint"><span class="berth free">&nbsp;</span> Available <span class="berth taken">&nbsp;</span> Taken <span class="berth picked">&nbsp;</span> Your pick</div>
+              <div id="map" class="berth-map" role="group" aria-label="Berths in this coach"></div>
+              <div id="picked" class="mt"></div>
+            </div>
+          </fieldset>
+          <div id="s1-msg" class="mt"></div>
+          <div class="row mt"><a class="btn btn-ghost" id="back1" href="/index.html">Back</a><button class="btn btn-primary" type="submit" id="go1">Continue</button></div>
+        </div>
+      </form>
+
+      <!-- Step 2 -->
+      <section id="s2" class="card mt hidden">
+        <div class="card-h"><b>Review Journey</b><span>Berths held for <span class="timer" id="timer">--:--</span></span></div>
+        <div class="card-b">
+          <p class="hint">These berths are held for you only until the timer ends. If you do not pay in time they go back to the pool.</p>
+          <table class="t" id="berths"></table>
+          <div class="row mt"><button class="btn btn-primary" type="button" id="go2">Continue to Payment</button></div>
+        </div>
+      </section>
+
+      <!-- Step 3 -->
+      <form id="s3" class="card mt hidden" autocomplete="off">
+        <div class="card-h"><b>Payment Mode</b></div>
+        <div class="card-b">
+          <p class="notice" id="pay-notice">Simulated. Do not enter real card, bank, Aadhaar or phone details.</p>
+          <p class="hint">Choose the outcome of the payment.</p>
+          <label class="chk row"><input type="radio" name="outcome" value="SUCCESS" checked> <b>Simulate success</b></label>
+          <label class="chk row mt"><input type="radio" name="outcome" value="FAILURE"> <b>Simulate failure</b> <span class="hint">(berths are released)</span></label>
+          <label class="chk row mt"><input type="radio" name="outcome" value="TIMEOUT"> <b>Simulate timeout</b> <span class="hint">(berths are released)</span></label>
+          <div id="otp-box" class="mt hidden">
+            <p class="notice" id="otp-notice">Simulated. Do not enter real card, bank, Aadhaar or phone details.</p>
+            <label class="f mt" for="otp">OTP (enter 123456)</label>
+            <input class="in" id="otp" inputmode="numeric" maxlength="6" style="max-width:200px">
+          </div>
+          <div id="s3-msg" class="mt"></div>
+          <div class="row mt"><button class="btn btn-primary" type="submit" id="go3">Pay</button></div>
+        </div>
+      </form>
+
+      <!-- Result -->
+      <section id="done" class="card mt hidden"></section>
+    </div>
+    <aside class="card fare-sum" aria-label="Fare summary">
+      <div class="card-h"><b>Fare Summary</b></div>
+      <div id="fare"></div>
+    </aside>
+  </div>
+</main>
+<script src="/js/adds.js"></script>
+<script>
+(async () => {
+  const user = await ADDS.chrome('home');
+  const $ = id => document.getElementById(id);
+  const p = ADDS.params();
+  const ctx = { runId: Number(p.get('run')), cls: p.get('class'), quota: p.get('quota') || 'GENERAL', from: p.get('from'), to: p.get('to'), date: p.get('date') };
+  const MAX = ctx.quota === 'TATKAL' ? 4 : 6;
+  let train = null, offer = null, hold = null, timerId = null;
+  let holdKey = ADDS.key();
+  let payKey = ADDS.key();
+
+  if (!user && !(await ADDS.requireLogin())) { ADDS.showError($('msg'), 'Please log in to book.'); return; }
+
+  const r = await ADDS.api('GET', '/api/trains/search?' + new URLSearchParams({ from: ctx.from, to: ctx.to, date: ctx.date, quota: ctx.quota }));
+  if (r.ok) {
+    ADDS.setServerTime(r.data.serverTime);
+    train = r.data.trains.find(t => t.runId === ctx.runId);
+    offer = train && train.classes.find(c => c.classCode === ctx.cls);
+  }
+  if (!train || !offer) { ADDS.showError($('msg'), r.ok ? 'This train or class was not found for the search.' : r); return; }
+  $('back1').href = '/trains.html?' + new URLSearchParams({ from: ctx.from, to: ctx.to, date: ctx.date, quota: ctx.quota });
+  $('journey').innerHTML = '<div class="card-h"><span class="train-name">' + ADDS.esc(train.trainName) + ' (' + ADDS.esc(train.trainNo) + ')</span>' +
+    '<span class="pill">' + ADDS.esc(ADDS.CLASS_NAMES[ctx.cls]) + ' | ' + ADDS.esc(ctx.quota) + '</span></div><div class="card-b"><div class="timeline">' +
+    '<div><span class="t">' + ADDS.time(train.departure) + '</span> | ' + ADDS.esc(train.fromName) + '<br>' + ADDS.longDay(train.departure) + '</div>' +
+    '<div class="dur">&mdash; ' + ADDS.dur(train.durationMinutes) + ' &mdash;</div>' +
+    '<div class="end"><span class="t">' + ADDS.time(train.arrival) + '</span> | ' + ADDS.esc(train.toName) + '<br>' + ADDS.longDay(train.arrival) + '</div></div>' +
+    '<div class="hint">Availability now: ' + ADDS.esc(offer.availability) + ' &middot; ' + train.distanceKm + ' km</div></div>';
+  $('maxp').textContent = 'Up to ' + MAX + ' passengers (' + ctx.quota + ')';
+
+  if (ctx.quota === 'TATKAL') {
+    const n = $('tatkal-note');
+    n.classList.remove('hidden');
+    n.innerHTML = ADDS.me && ADDS.me.aadhaarVerified
+      ? 'Tatkal: your account is Aadhaar verified. An OTP is asked at payment. Confirmed Tatkal tickets get no refund on cancellation.'
+      : 'Tatkal booking needs an Aadhaar-verified account. <a href="/account.html">Verify Aadhaar</a> first, then come back.';
+  }
+
+  const prefs = ['NONE'].concat(ADDS.BERTHS[ctx.cls] || []);
+  function addRow() {
+    const rows = $('pax').children.length;
+    if (rows >= MAX) return;
+    const div = document.createElement('div');
+    div.className = 'pax';
+    div.innerHTML = '<input class="in" name="name" maxlength="60" placeholder="Full name" aria-label="Passenger name" required>' +
+      '<input class="in" name="age" type="number" min="1" max="120" placeholder="Age" aria-label="Age" required>' +
+      '<select class="in" name="gender" aria-label="Gender"><option value="">Gender</option><option value="M">Male</option><option value="F">Female</option><option value="T">Transgender</option></select>' +
+      '<select class="in" name="pref" aria-label="Berth preference">' + prefs.map(x => '<option value="' + x + '">' + ADDS.esc(ADDS.BERTH_NAMES[x] || x) + '</option>').join('') + '</select>' +
+      '<button class="btn btn-ghost btn-sm" type="button" aria-label="Remove passenger" data-rm>&times;</button>';
+    $('pax').append(div);
+    sync();
+  }
+  function sync() {
+    const n = $('pax').children.length;
+    $('add').disabled = n >= MAX;
+    $('pax').querySelectorAll('[data-rm]').forEach(b => { b.disabled = n <= 1; });
+    if (!hold) fareSummary(offer.fare, n, true);
+    if (picked.length > n) picked.length = n;
+    renderMap();
+  }
+
+  /* Coach/berth map (read-only view; picking reserves nothing until Continue holds the berths). */
+  const BAY = { SL: 8, '3A': 8, '3E': 8, '2A': 6, '1A': 4, CC: 5, '2S': 6 };
+  let berthMap = null, picked = [];
+  const mapMode = () => $('s1').querySelector('[name=pick]:checked').value === 'map';
+  async function loadMap() {
+    $('map').innerHTML = '<p class="hint">Loading berths...</p>';
+    const r = await ADDS.api('GET', '/api/runs/' + ctx.runId + '/berths?' + new URLSearchParams({ class: ctx.cls, quota: ctx.quota }));
+    if (!r.ok) { ADDS.showError($('map'), r); return; }
+    berthMap = r.data;
+    const sel = $('coach'), keep = sel.value;
+    sel.innerHTML = berthMap.coaches.map(c => '<option value="' + ADDS.esc(c.coach) + '">' + ADDS.esc(c.coach) + ' (' +
+      c.berths.filter(b => b.status === 'AVAILABLE').length + ' free)</option>').join('');
+    if (keep && berthMap.coaches.some(c => c.coach === keep)) sel.value = keep;
+    const free = new Set();
+    berthMap.coaches.forEach(c => c.berths.forEach(b => { if (b.status === 'AVAILABLE') free.add(c.coach + '-' + b.berth); }));
+    picked = picked.filter(p => free.has(p.coach + '-' + p.berth));   // drop picks that are no longer free
+    renderMap();
+  }
+  function renderMap() {
+    if (!berthMap) return;
+    const n = $('pax').children.length;
+    const coach = berthMap.coaches.find(c => c.coach === $('coach').value) || berthMap.coaches[0];
+    if (!coach) { $('map').innerHTML = '<p class="hint">No berths in this class and quota.</p>'; return; }
+    $('map').style.gridTemplateColumns = 'repeat(' + (BAY[ctx.cls] || 8) + ', minmax(44px, 1fr))';
+    $('map').innerHTML = coach.berths.map(b => {
+      const isPicked = picked.some(p => p.coach === coach.coach && p.berth === b.berth);
+      const cls = isPicked ? 'picked' : (b.status === 'AVAILABLE' ? 'free' : 'taken');
+      const label = 'Coach ' + coach.coach + ' berth ' + b.berth + ' ' + (ADDS.BERTH_NAMES[b.type] || b.type) + ', ' +
+        (isPicked ? 'your pick' : b.status === 'AVAILABLE' ? 'available' : 'taken');
+      return '<button type="button" class="berth ' + cls + '" data-b="' + b.berth + '" data-t="' + ADDS.esc(b.type) + '"' +
+        (b.status !== 'AVAILABLE' ? ' disabled' : '') + ' aria-pressed="' + isPicked + '" aria-label="' + ADDS.esc(label) + '">' +
+        b.berth + '<small>' + ADDS.esc(b.type) + '</small></button>';
+    }).join('');
+    $('map-count').textContent = 'Picked ' + picked.length + ' of ' + n;
+    const names = [...$('pax').children].map((row, i) => row.querySelector('[name=name]').value.trim() || 'Passenger ' + (i + 1));
+    $('picked').innerHTML = picked.length ? '<table class="t"><tr><th>Passenger</th><th>Coach</th><th>Berth</th><th>Type</th></tr>' +
+      picked.map((p, i) => '<tr><td>' + ADDS.esc(names[i] || 'Passenger ' + (i + 1)) + '</td><td>' + ADDS.esc(p.coach) + '</td><td>' + p.berth +
+        '</td><td>' + ADDS.esc(ADDS.BERTH_NAMES[p.type] || p.type) + '</td></tr>').join('') + '</table>'
+      : '<p class="hint">Click a green berth to pick it. Pick one berth per passenger, in passenger order.</p>';
+  }
+  $('map').addEventListener('click', e => {
+    const btn = e.target.closest('button.berth');
+    if (!btn || btn.disabled) return;
+    const coach = $('coach').value, berth = Number(btn.dataset.b);
+    const i = picked.findIndex(p => p.coach === coach && p.berth === berth);
+    if (i >= 0) picked.splice(i, 1);
+    else if (picked.length >= $('pax').children.length) { ADDS.showError($('s1-msg'), 'You have already picked one berth per passenger. Click a picked berth to un-pick it, or add a passenger.'); return; }
+    else picked.push({ coach, berth, type: btn.dataset.t });
+    $('s1-msg').innerHTML = '';
+    renderMap();
+  });
+  $('coach').addEventListener('change', renderMap);
+  $('map-refresh').addEventListener('click', loadMap);
+  $('pax').addEventListener('input', () => { if (mapMode()) renderMap(); });
+  $('s1').querySelectorAll('[name=pick]').forEach(r => r.addEventListener('change', () => {
+    $('map-box').classList.toggle('hidden', !mapMode());
+    $('pax').querySelectorAll('[name=pref]').forEach(s => { s.disabled = mapMode(); });
+    if (mapMode()) loadMap();
+  }));
+
+  $('add').addEventListener('click', () => { addRow(); if (mapMode()) $('pax').lastElementChild.querySelector('[name=pref]').disabled = true; });
+  $('pax').addEventListener('click', e => { if (e.target.closest('[data-rm]')) { e.target.closest('.pax').remove(); sync(); } });
+  addRow();
+
+  function fareSummary(f, n, estimate) {
+    const per = f.perPassenger || f;
+    const lines = [['Base fare', per.baseFare], ['Tatkal charge', per.tatkalCharge], ['GST', per.gst]];
+    $('fare').innerHTML = lines.map(l => '<div class="line"><span>' + l[0] + ' x ' + n + '</span><span>' + ADDS.money(Number(l[1]) * n) + '</span></div>').join('') +
+      '<div class="line total"><span>Total Fare' + (estimate ? ' (estimate)' : '') + '</span><span>' + ADDS.money(f.total !== undefined && !estimate ? f.total : Number(per.total) * n) + '</span></div>';
+  }
+
+  $('s1').addEventListener('submit', async e => {
+    e.preventDefault();
+    const passengers = [...$('pax').children].map(row => ({
+      name: row.querySelector('[name=name]').value.trim(),
+      age: row.querySelector('[name=age]').value === '' ? null : Number(row.querySelector('[name=age]').value),
+      gender: row.querySelector('[name=gender]').value || null,
+      berthPreference: row.querySelector('[name=pref]').value
+    }));
+    if (passengers.some(x => !x.name || !x.age || !x.gender)) { ADDS.showError($('s1-msg'), 'Fill in name, age and gender for every passenger.'); return; }
+    const body = { runId: ctx.runId, classCode: ctx.cls, quota: ctx.quota, from: ctx.from, to: ctx.to, passengers };
+    if (mapMode()) {
+      if (picked.length !== passengers.length) { ADDS.showError($('s1-msg'), 'Pick exactly ' + passengers.length + ' berth(s) on the map (one per passenger), or choose Auto-assign.'); return; }
+      body.seats = picked.map(p => ({ coach: p.coach, berth: p.berth }));
+    }
+    $('go1').disabled = true;
+    $('s1-msg').innerHTML = '<p class="hint">Holding berths...</p>';
+    const res = await ADDS.api('POST', '/api/reservations/hold', body, { 'Idempotency-Key': holdKey });
+    $('go1').disabled = false;
+    if (res.status !== 201) {
+      // A definite answer (4xx) ends this request; the next try is a new request with a new key.
+      if (res.status >= 400 && res.status < 500) holdKey = ADDS.key();
+      ADDS.showError($('s1-msg'), res);
+      if (res.status === 401) ADDS.goLogin();
+      if (mapMode() && (res.status === 409 || res.status === 400)) await loadMap();
+      return;
+    }
+    hold = res.data;
+    $('s1').querySelectorAll('input, select, button').forEach(x => { x.disabled = true; });
+    $('s1-msg').innerHTML = '';
+    showReview();
+  });
+
+  function showReview() {
+    $('st2').classList.add('on');
+    $('s2').classList.remove('hidden');
+    fareSummary(hold.fare, hold.fare.passengers, false);
+    $('berths').innerHTML = '<tr><th>Passenger</th><th>Coach</th><th>Berth</th><th>Type</th></tr>' + hold.berths.map(b =>
+      '<tr><td>' + ADDS.esc(b.passenger) + '</td><td>' + ADDS.esc(b.coach) + '</td><td>' + b.berth + '</td><td>' + ADDS.esc(ADDS.BERTH_NAMES[b.berthType] || b.berthType) + '</td></tr>').join('');
+    const end = new Date(hold.heldUntil).getTime();
+    const tick = () => {
+      const left = Math.max(0, Math.round((end - (Date.now() + (window.__off || 0))) / 1000));
+      $('timer').textContent = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
+      if (left === 0) {
+        clearInterval(timerId);
+        $('go2').disabled = true; $('go3').disabled = true;
+        ADDS.showError($('s3-msg').closest('form').classList.contains('hidden') ? $('msg') : $('s3-msg'), 'The hold has expired. The berths were released; please search again.');
+      }
+    };
+    ADDS.api('GET', '/api/health').then(h => { if (h.ok) window.__off = new Date(h.data.serverTime).getTime() - Date.now(); tick(); });
+    timerId = setInterval(tick, 1000);
+    $('s2').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  $('go2').addEventListener('click', () => {
+    $('st3').classList.add('on');
+    $('s3').classList.remove('hidden');
+    $('go2').disabled = true;
+    if (hold.otpRequired) $('otp-box').classList.remove('hidden');
+    $('s3').scrollIntoView({ behavior: 'smooth' });
+  });
+  $('s3').addEventListener('change', () => { payKey = ADDS.key(); });   // a different choice is a different request
+
+  $('s3').addEventListener('submit', async e => {
+    e.preventDefault();
+    const outcome = $('s3').querySelector('[name=outcome]:checked').value;
+    const body = { outcome };
+    if (hold.otpRequired) body.otp = $('otp').value.trim();
+    $('go3').disabled = true;
+    $('s3-msg').innerHTML = '<p class="hint">Processing payment...</p>';
+    const res = await ADDS.api('POST', '/api/reservations/' + encodeURIComponent(hold.draftId) + '/pay', body, { 'Idempotency-Key': payKey });
+    if (res.status === 403 && res.data.error === 'OTP_INVALID') { $('go3').disabled = false; payKey = ADDS.key(); ADDS.showError($('s3-msg'), res); return; }
+    if (!res.ok && res.status !== 409) { $('go3').disabled = false; ADDS.showError($('s3-msg'), res); return; }
+    clearInterval(timerId);
+    $('s3').querySelectorAll('input, button').forEach(x => { x.disabled = true; });
+    $('s3-msg').innerHTML = '';
+    const ok = res.ok && res.data.pnr;
+    $('done').classList.remove('hidden');
+    $('done').innerHTML = ok
+      ? '<div class="card-h"><b>Booking confirmed</b></div><div class="card-b">' +
+        '<div class="okbox">PNR <b>' + ADDS.esc(res.data.pnr) + '</b> &middot; ' + res.data.passengers + ' passenger(s) &middot; total ' + ADDS.money(res.data.totalFare) + '</div>' +
+        '<div class="row mt"><a class="btn btn-primary" href="/bookings.html?pnr=' + encodeURIComponent(res.data.pnr) + '">View ticket</a>' +
+        '<a class="btn btn-ghost" href="/index.html">Book another</a></div></div>'
+      : '<div class="card-h"><b>No booking was made</b></div><div class="card-b"><div class="err">' + ADDS.esc(ADDS.errText(res)) + '</div>' +
+        '<p class="hint">Your berths were released. No money moved.</p><a class="btn btn-ghost" href="' + $('back1').href + '">Search again</a></div>';
+    $('done').scrollIntoView({ behavior: 'smooth' });
+  });
+})();
+</script>
+</body>
+</html>

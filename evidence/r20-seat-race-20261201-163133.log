@@ -1,0 +1,35 @@
+[2026-12-01T16:31:33.102499200Z] Environment: Windows 11, Java 21.0.13, database addsdb_test
+[2026-12-01T16:31:33.108502700Z] R20 chosen-berth race: run=81 (ADX02, today+13) class=SL quota=GENERAL users=456,457 (start-gated virtual threads, pool 20, engine HOLD per chosen berth in ascending slot id)
+[2026-12-01T16:31:33.415279200Z] round 1 same berth {S1-1} vs {S1-1}: user1=409 SEAT_TAKEN user2=201 winner=user2 loser_holds_left=0 pay=200 pnr=1000000001 OK
+[2026-12-01T16:31:33.469745300Z] round 2 same berth {S1-2} vs {S1-2}: user1=201 user2=409 SEAT_TAKEN winner=user1 loser_holds_left=0 pay=200 pnr=1000000002 OK
+[2026-12-01T16:31:33.506971300Z] round 3 same berth {S1-3} vs {S1-3}: user1=409 SEAT_TAKEN user2=201 winner=user2 loser_holds_left=0 pay=200 pnr=1000000003 OK
+[2026-12-01T16:31:33.533091200Z] round 4 same berth {S1-4} vs {S1-4}: user1=201 user2=409 SEAT_TAKEN winner=user1 loser_holds_left=0 OK
+[2026-12-01T16:31:33.564365500Z] round 5 same berth {S1-5} vs {S1-5}: user1=201 user2=409 SEAT_TAKEN winner=user1 loser_holds_left=0 OK
+[2026-12-01T16:31:33.607534700Z] round 6 same berth {S1-6} vs {S1-6}: user1=201 user2=409 SEAT_TAKEN winner=user1 loser_holds_left=0 OK
+[2026-12-01T16:31:33.634645400Z] round 7 same berth {S1-7} vs {S1-7}: user1=409 SEAT_TAKEN user2=201 winner=user2 loser_holds_left=0 OK
+[2026-12-01T16:31:33.666696600Z] round 8 same berth {S1-8} vs {S1-8}: user1=201 user2=409 SEAT_TAKEN winner=user1 loser_holds_left=0 OK
+[2026-12-01T16:31:33.693777600Z] round 9 same berth {S1-9} vs {S1-9}: user1=409 SEAT_TAKEN user2=201 winner=user2 loser_holds_left=0 OK
+[2026-12-01T16:31:33.719071600Z] round 10 same berth {S1-10} vs {S1-10}: user1=201 user2=409 SEAT_TAKEN winner=user1 loser_holds_left=0 OK
+[2026-12-01T16:31:33.731152100Z] round 11 same berth {S1-11} vs {S1-11}: user1=201 user2=409 SEAT_TAKEN winner=user1 loser_holds_left=0 OK
+[2026-12-01T16:31:33.746226100Z] round 12 same berth {S1-12} vs {S1-12}: user1=409 SEAT_TAKEN user2=201 winner=user2 loser_holds_left=0 OK
+[2026-12-01T16:31:33.757734800Z] round 13 same berth {S1-13} vs {S1-13}: user1=409 SEAT_TAKEN user2=201 winner=user2 loser_holds_left=0 OK
+[2026-12-01T16:31:33.777495700Z] round 14 same berth {S1-14} vs {S1-14}: user1=201 user2=409 SEAT_TAKEN winner=user1 loser_holds_left=0 OK
+[2026-12-01T16:31:33.788129Z] round 15 same berth {S1-15} vs {S1-15}: user1=201 user2=409 SEAT_TAKEN winner=user1 loser_holds_left=0 OK
+[2026-12-01T16:31:33.800302900Z] round 16 same berth {S1-16} vs {S1-16}: user1=201 user2=409 SEAT_TAKEN winner=user1 loser_holds_left=0 OK
+[2026-12-01T16:31:33.808800400Z] round 17 same berth {S1-17} vs {S1-17}: user1=409 SEAT_TAKEN user2=201 winner=user2 loser_holds_left=0 OK
+[2026-12-01T16:31:33.819371700Z] round 18 same berth {S1-18} vs {S1-18}: user1=201 user2=409 SEAT_TAKEN winner=user1 loser_holds_left=0 OK
+[2026-12-01T16:31:33.829439700Z] round 19 same berth {S1-19} vs {S1-19}: user1=201 user2=409 SEAT_TAKEN winner=user1 loser_holds_left=0 OK
+[2026-12-01T16:31:33.839442400Z] round 20 same berth {S1-20} vs {S1-20}: user1=409 SEAT_TAKEN user2=201 winner=user2 loser_holds_left=0 OK
+[2026-12-01T16:31:33.858552600Z] round 21 overlapping sets {S2-1,S2-2} vs {S2-2,S2-3}: user1=409 SEAT_TAKEN user2=201 winner=user2 loser_holds_left=0 pay=200 pnr=1000000004 OK
+[2026-12-01T16:31:33.872639600Z] round 22 overlapping sets {S2-5,S2-6} vs {S2-6,S2-7}: user1=409 SEAT_TAKEN user2=201 winner=user2 loser_holds_left=0 OK
+[2026-12-01T16:31:33.885194800Z] round 23 overlapping sets {S2-9,S2-10} vs {S2-10,S2-11}: user1=409 SEAT_TAKEN user2=201 winner=user2 loser_holds_left=0 OK
+[2026-12-01T16:31:33.894701500Z] round 24 overlapping sets {S2-13,S2-14} vs {S2-14,S2-15}: user1=409 SEAT_TAKEN user2=201 winner=user2 loser_holds_left=0 OK
+[2026-12-01T16:31:33.906233Z] round 25 overlapping sets {S2-17,S2-18} vs {S2-18,S2-19}: user1=409 SEAT_TAKEN user2=201 winner=user2 loser_holds_left=0 OK
+[2026-12-01T16:31:33.916170400Z] round 26 overlapping sets {S2-21,S2-22} vs {S2-22,S2-23}: user1=409 SEAT_TAKEN user2=201 winner=user2 loser_holds_left=0 OK
+[2026-12-01T16:31:33.925171900Z] round 27 overlapping sets {S2-25,S2-26} vs {S2-26,S2-27}: user1=409 SEAT_TAKEN user2=201 winner=user2 loser_holds_left=0 OK
+[2026-12-01T16:31:33.935253200Z] round 28 overlapping sets {S2-29,S2-30} vs {S2-30,S2-31}: user1=409 SEAT_TAKEN user2=201 winner=user2 loser_holds_left=0 OK
+[2026-12-01T16:31:33.943976900Z] round 29 overlapping sets {S2-33,S2-34} vs {S2-34,S2-35}: user1=409 SEAT_TAKEN user2=201 winner=user2 loser_holds_left=0 OK
+[2026-12-01T16:31:33.954140600Z] round 30 overlapping sets {S2-37,S2-38} vs {S2-38,S2-39}: user1=409 SEAT_TAKEN user2=201 winner=user2 loser_holds_left=0 OK
+[2026-12-01T16:31:33.955897400Z] rounds_ok=30/30 other=0 paid=4 (rounds 1-3 and 21)
+[2026-12-01T16:31:33.955897400Z] INVARIANT: berths with more than one CONFIRMED booking = 0 (0 rows: PASS)
+[2026-12-01T16:31:33.955897400Z] RESULT: PASS - every round exactly one winner, the other 409 SEAT_TAKEN with no partial hold

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADDS - Register</title>
+<link rel="stylesheet" href="/css/adds.css">
+</head>
+<body>
+<main class="wrap narrow">
+  <h1 class="mt">Register</h1>
+  <div id="msg"></div>
+  <!-- novalidate: the inline messages below (same rules as the server) replace the browser's own bubbles.
+       method="post": even without scripts nothing typed here could end up in the URL. -->
+  <form class="card" id="register" method="post" action="/register.html" autocomplete="on" novalidate>
+    <div class="card-h"><b>Create an account</b></div>
+    <div class="card-b">
+      <div class="fld">
+        <label class="f" for="r-name">Full name</label>
+        <input class="in" id="r-name" type="text" maxlength="60" autocomplete="name" placeholder="Asha Rao" required aria-describedby="r-name-hint r-name-err">
+        <p class="hint fhint" id="r-name-hint">Letters A-Z and single spaces between words, 1 to 60 characters. Example: Asha Rao</p>
+        <p class="field-err" id="r-name-err" role="alert"></p>
+      </div>
+      <div class="fld">
+        <label class="f" for="r-email">Email</label>
+        <input class="in" id="r-email" type="email" maxlength="254" autocomplete="email" inputmode="email" placeholder="name@example.com" required aria-describedby="r-email-hint r-email-err">
+        <p class="hint fhint" id="r-email-hint">Format name@example.com, up to 254 characters. Nothing is sent to this address.</p>
+        <p class="field-err" id="r-email-err" role="alert"></p>
+      </div>
+      <div class="fld">
+        <label class="f" for="r-mobile">Mobile (optional)</label>
+        <input class="in" id="r-mobile" type="tel" maxlength="10" autocomplete="tel-national" inputmode="numeric" placeholder="9876543210" aria-describedby="r-mobile-hint r-mobile-err">
+        <p class="hint fhint" id="r-mobile-hint">Optional. Exactly 10 digits, no spaces and no +91. Nothing is sent to this number.</p>
+        <p class="field-err" id="r-mobile-err" role="alert"></p>
+      </div>
+      <div class="fld">
+        <label class="f" for="r-pass">Password</label>
+        <div class="pw">
+          <input class="in" id="r-pass" type="password" maxlength="72" autocomplete="new-password" placeholder="At least 8 characters" required aria-describedby="r-pass-hint r-pass-err">
+          <button class="btn btn-ghost pw-toggle" type="button" id="r-pass-toggle" aria-controls="r-pass" aria-pressed="false" aria-label="Show password">Show</button>
+        </div>
+        <p class="hint fhint" id="r-pass-hint">8 to 72 characters; any letters, digits or symbols. Letters outside A-Z count as 2 to 4 of the 72.</p>
+        <p class="field-err" id="r-pass-err" role="alert"></p>
+      </div>
+      <div id="r-msg" role="alert"></div>
+      <button class="btn btn-dark mt" type="submit" id="r-go">Create account</button>
+    </div>
+  </form>
+  <p class="mt" id="to-login">Already have an account? <a id="login-link" href="/login.html">Log in.</a></p>
+</main>
+<!-- Shown only after a successful registration (201). OK, or about 3 seconds, goes to login.html. -->
+<div class="modal-back" id="reg-ok">
+  <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="reg-ok-t" aria-describedby="reg-ok-d">
+    <div class="modal-h"><span id="reg-ok-t">ADDS</span></div>
+    <div class="modal-b center">
+      <p id="reg-ok-d"><b>Successfully registered</b></p>
+      <button class="btn btn-primary mt" type="button" id="reg-ok-btn">OK</button>
+    </div>
+  </div>
+</div>
+<script src="/js/adds.js"></script>
+<script src="/js/adds-auth.js"></script>
+<script>
+(async () => {
+  const $ = id => document.getElementById(id);
+  const V = ADDS_AUTH;
+  await ADDS.chrome('register');
+  const fields = [
+    [$('r-name'), V.checkName],
+    [$('r-email'), V.checkEmail],
+    [$('r-mobile'), V.checkMobile],
+    [$('r-pass'), V.checkPassword]
+  ].map(([input, check]) => ({ input, run: V.bind(input, check) }));
+  V.passwordToggle($('r-pass-toggle'), $('r-pass'));
+  $('r-name').focus();
+
+  // Server error code -> field it belongs to (AuthService.register).
+  const FIELD_OF = { NAME_INVALID: 'r-name', EMAIL_INVALID: 'r-email', MOBILE_INVALID: 'r-mobile', PASSWORD_INVALID: 'r-pass', EMAIL_TAKEN: 'r-email' };
+
+  let done = false;
+  function toLogin() {
+    if (done) return;
+    done = true;
+    location.href = '/login.html';
+  }
+  let busy = false;
+  $('register').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (busy) return;
+    $('r-msg').innerHTML = '';
+    // Show every error at once; focus the first wrong field. The button always stays clickable.
+    const bad = fields.filter(f => !f.run());
+    if (bad.length) {
+      $('r-msg').innerHTML = '<div class="err">Please correct the ' + (bad.length === 1 ? 'field' : bad.length + ' fields') + ' marked below.</div>';
+      bad[0].input.focus();
+      return;
+    }
+    busy = true;
+    $('r-go').textContent = 'Creating account...';
+    const r = await ADDS.api('POST', '/api/auth/register', V.registerBody($('r-name').value, $('r-email').value, $('r-mobile').value, $('r-pass').value));
+    busy = false;
+    $('r-go').textContent = 'Create account';
+    if (!r.ok) {
+      // Failure: the server's answer goes next to its field (or above the form); no pop-up.
+      const code = r.data && r.data.error;
+      const id = FIELD_OF[code];
+      if (code === 'EMAIL_TAKEN') {
+        V.setError($('r-email'), null, 'This email is already registered. <a href="/login.html">Log in</a> instead, or use another email.');
+        $('r-email').focus();
+      } else if (id) {
+        V.setError($(id), (r.data && r.data.message) || 'Please check this field.');
+        $(id).focus();
+      } else {
+        ADDS.showError($('r-msg'), r);
+      }
+      return;
+    }
+    // Success: registration does not sign the user in (the API sets no session cookie).
+    $('register').reset();
+    $('reg-ok').classList.add('show');
+    $('reg-ok-btn').focus();
+    $('reg-ok-btn').addEventListener('click', toLogin);
+    document.addEventListener('keydown', ev => { if (ev.key === 'Escape' || ev.key === 'Enter') toLogin(); });
+    setTimeout(toLogin, 3000);
+  });
+})();
+</script>
+</body>
+</html>

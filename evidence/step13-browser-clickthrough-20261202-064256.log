@@ -1,0 +1,78 @@
+ADDS Step 13 browser click-through: headless Microsoft Edge 158 driven over the DevTools protocol (scratchpad Cdp.java, same driver as Step 12a), window 1280x900, app on addsdb_test, run 2026-12-02 06:42 IST.
+Covers: logged-out redirect to login.html?next=, header LOGIN button, register link, failed registration (no pop-up, error in form), successful registration pop-up + OK -> login.html and not logged in, auto-redirect after about 3 s, login returning to next, //example.org next ignored.
+Screenshots stayed in the scratchpad (not committed).
+Steps file:
+  | # 1. logged out: a page that needs a session redirects to login.html with next
+  | nav http://localhost:8080/bookings.html
+  | wait 1500
+  | eval location.pathname + location.search + ' | header button: ' + document.getElementById('adds-auth').textContent + ' (shown ' + getComputedStyle(document.getElementById('adds-auth')).textTransform + ')'
+  | eval 'login link text: ' + document.getElementById('to-register').innerText + ' | href ' + document.getElementById('register-link').getAttribute('href')
+  | shot 01-login
+  | # 2. header LOGIN button on the home page goes to login.html
+  | nav http://localhost:8080/index.html
+  | eval (()=>{document.getElementById('adds-auth').click(); return 'clicked LOGIN';})()
+  | wait 1500
+  | eval 'after LOGIN click: ' + location.pathname + location.search
+  | # 3. the register link goes to register.html
+  | eval (()=>{document.getElementById('register-link').click(); return 'clicked register';})()
+  | wait 1500
+  | eval 'after register link: ' + location.pathname + ' | mirror: ' + document.getElementById('to-login').innerText + ' | href ' + document.getElementById('login-link').getAttribute('href') + ' | pop-up visible before submit: ' + (getComputedStyle(document.getElementById('reg-ok')).display !== 'none')
+  | # 4. failed registration (email already used): error in the form, no pop-up
+  | eval (()=>{const s=(i,v)=>document.getElementById(i).value=v; s('r-name','Demo One Again'); s('r-email','demo1@adds-demo.invalid'); s('r-pass','some-pass-123'); document.getElementById('r-go').click(); return 'submitted duplicate';})()
+  | wait 1500
+  | eval 'failed: msg=' + document.getElementById('r-msg').innerText + ' | pop-up visible: ' + (getComputedStyle(document.getElementById('reg-ok')).display !== 'none') + ' | still on ' + location.pathname
+  | shot 02-register-error
+  | # 5. successful registration: centred pop-up, OK goes to login.html, not logged in
+  | eval (()=>{const s=(i,v)=>document.getElementById(i).value=v; s('r-name','Browser Thirteen'); s('r-email','s13-ok-1796173921@adds-demo.invalid'); s('r-pass','browser-pass-13'); document.getElementById('r-msg').innerHTML=''; document.getElementById('r-go').click(); return 'submitted new';})()
+  | wait 800
+  | eval (()=>{const m=document.querySelector('#reg-ok .modal').getBoundingClientRect(); const cx=Math.round(m.left+m.width/2), cy=Math.round(m.top+m.height/2); return 'pop-up visible: ' + (getComputedStyle(document.getElementById('reg-ok')).display !== 'none') + ' | text: ' + document.querySelector('#reg-ok .modal-b').innerText.replace(/\s+/g,' ') + ' | centre ' + cx + ',' + cy + ' of viewport ' + innerWidth + 'x' + innerHeight + ' | focus: ' + document.activeElement.id;})()
+  | shot 03-popup
+  | eval (()=>{document.getElementById('reg-ok-btn').click(); return 'clicked OK';})()
+  | wait 1500
+  | eval 'after OK: ' + location.pathname
+  | eval fetch('/api/me').then(r=>'GET /api/me after registering: ' + r.status + ' | header button: ' + document.getElementById('adds-auth').textContent)
+  | # 6. successful registration without clicking OK: redirect after about 3 s
+  | nav http://localhost:8080/register.html
+  | eval (()=>{const s=(i,v)=>document.getElementById(i).value=v; s('r-name','Browser Auto'); s('r-email','s13-auto-1796173921@adds-demo.invalid'); s('r-pass','browser-pass-13'); window.__t0=Date.now(); sessionStorage.setItem('t0', String(Date.now())); document.getElementById('r-go').click(); return 'submitted, not clicking OK';})()
+  | wait 1500
+  | eval 'at 1.5 s: still on ' + location.pathname + ', pop-up visible: ' + (getComputedStyle(document.getElementById('reg-ok')).display !== 'none')
+  | wait 3000
+  | eval 'at 4.5 s: on ' + location.pathname + ' (redirected ' + Math.round((Date.now()-Number(sessionStorage.getItem('t0')))/100)/10 + ' s after submit or less)'
+  | # 7. log in with the new account; next= brings the user back to the page that asked
+  | nav http://localhost:8080/login.html?next=%2Fbookings.html
+  | eval (()=>{document.getElementById('l-email').value='s13-ok-1796173921@adds-demo.invalid'; document.getElementById('l-pass').value='browser-pass-13'; document.querySelector('#login button[type=submit]').click(); return 'submitted login';})()
+  | wait 2000
+  | eval 'after login: ' + location.pathname + ' | header: ' + document.getElementById('adds-who').textContent + ' / ' + document.getElementById('adds-auth').textContent
+  | shot 04-after-login
+  | # 8. open-redirect guard: next=//example.org is ignored
+  | nav http://localhost:8080/login.html?next=%2F%2Fexample.org
+  | eval 'already signed in, next=//example.org -> ' + location.href
+Output:
+  NAV http://localhost:8080/bookings.html
+  EVAL "/login.html?next=%2Fbookings.html | header button: Login (shown uppercase)"
+  EVAL "login link text: If you do not have an account, please register. | href /register.html"
+  SHOT shots-13/01-login.png
+  NAV http://localhost:8080/index.html
+  EVAL "clicked LOGIN"
+  EVAL "after LOGIN click: /login.html?next=%2Findex.html"
+  EVAL "clicked register"
+  EVAL "after register link: /register.html | mirror: Already have an account? Log in. | href /login.html | pop-up visible before submit: false"
+  EVAL "submitted duplicate"
+  EVAL "failed: msg=An account with this email already exists. [EMAIL_TAKEN] | pop-up visible: false | still on /register.html"
+  SHOT shots-13/02-register-error.png
+  EVAL "submitted new"
+  EVAL "pop-up visible: true | text: Successfully registered OK | centre 640,850 of viewport 1280x1700 | focus: reg-ok-btn"
+  SHOT shots-13/03-popup.png
+  EVAL "clicked OK"
+  EVAL "after OK: /login.html"
+  EVAL "GET /api/me after registering: 401 | header button: Login"
+  NAV http://localhost:8080/register.html
+  EVAL "submitted, not clicking OK"
+  EVAL "at 1.5 s: still on /register.html, pop-up visible: true"
+  EVAL "at 4.5 s: on /login.html (redirected 4.5 s after submit or less)"
+  NAV http://localhost:8080/login.html?next=%2Fbookings.html
+  EVAL "submitted login"
+  EVAL "after login: /bookings.html | header: Welcome Browser Thirteen / Logout"
+  SHOT shots-13/04-after-login.png
+  NAV http://localhost:8080/login.html?next=%2F%2Fexample.org
+  EVAL "already signed in, next=//example.org -> http://localhost:8080/index.html"

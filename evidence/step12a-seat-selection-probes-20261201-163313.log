@@ -1,0 +1,52 @@
+ADDS Step 12a probes (curl), app on addsdb_test with demo profile, 2026-12-01T16:33:13Z.
+[health] GET /api/health -> 200
+{"status":"UP","db":"UP","select1":1,"database":"addsdb_test","serverTime":"2026-12-01T22:03:13.965286","session":{"TimeZone":"Asia/Kolkata","lock_timeout":"2s","statement_timeout":"5s","idle_in_transaction_session_timeout":"10s"},"requestId":"fe46b99f-17e3-4855-822d-6f67c366f210"}
+  CHECK health: expected 200, got 200 -> OK
+  CHECK database is addsdb_test -> OK
+run ADX01 on 2026-12-22 = 27
+[map] GET /api/runs/27/berths?class=2A&quota=GENERAL -> 200
+{"runId":27,"classCode":"2A","quota":"GENERAL","serverTime":"2026-12-01T22:03:14.252955","available":34,"note":"Shown as of now; another user may take a berth before you hold it.","coaches":[{"coach":"A1","berths":[{"berth":1,"type":"LB","status":"AVAILABLE"},{"berth":2,"type":"UB","status":"AVAILABLE"},{"berth":3,"type":"LB","status":"AVAILABLE"},{"berth":4,"type":"UB","status":"AVAILABLE"},{"berth":5,"type":"SL","status":"AVAILABLE"},{"berth":6,"type":"SU","status":"AVAILABLE"},{"berth":7,"type":"LB","status":"AVAILABLE"},{"berth":8,"type":"UB","status":"AVAILABLE"},{"berth":9,"type":"LB","s
+  CHECK berth map 2A GENERAL: expected 200, got 200 -> OK
+  CHECK map lists coach A1 -> OK
+  CHECK map shows berth number, berth type, AVAILABLE -> OK
+[map-bad] GET /api/runs/27/berths?class=CC&quota=GENERAL -> 404
+{"status":404,"error":"NOT_FOUND","message":"Class on this run not found.","requestId":"54b45a01-9b97-49b8-9e16-15326c38047e"}
+  CHECK map for a class not on this train: expected 404, got 404 -> OK
+[login1] POST /api/auth/login -> 200
+{"id":4,"name":"Demo Account 4","email":"demo4@adds-demo.invalid","aadhaarVerified":false}
+  CHECK demo4 login: expected 200, got 200 -> OK
+[login2] POST /api/auth/login -> 200
+{"id":5,"name":"Demo Account 5","email":"demo5@adds-demo.invalid","aadhaarVerified":false}
+  CHECK demo5 login: expected 200, got 200 -> OK
+[hold-chosen] POST /api/reservations/hold -> 201
+{"to":"PNBE","fare":{"note":"Demo fare formula, not an official fare.","total":4935.00,"totalGst":235.00,"totalBase":4700.00,"passengers":2,"perPassenger":{"gst":117.50,"total":2467.50,"baseFare":2350.00,"tatkalCharge":0.00},"totalTatkalCharge":0.00},"from":"NDLS","quota":"GENERAL","runId":27,"state":"PENDING","berths":[{"berth":12,"coach":"A1","berthType":"SU","passenger":"Asha Rao"},{"berth":3,"coach":"A1","berthType":"LB","passenger":"Ravi Kumar"}],"arrival":"2026-12-23T10:00:00","draftId":"f67509f2-a2ff-4514-ab3f-da8223ac55a0","trainNo":"ADX01","classCode":"2A","departure":"2026-12-22T20:0
+  CHECK demo4 holds chosen A1-12, A1-3: expected 201, got 201 -> OK
+  CHECK hold response carries the chosen berths -> OK
+[map2] GET /api/runs/27/berths?class=2A&quota=GENERAL -> 200
+{"runId":27,"classCode":"2A","quota":"GENERAL","serverTime":"2026-12-01T22:03:15.162918","available":32,"note":"Shown as of now; another user may take a berth before you hold it.","coaches":[{"coach":"A1","berths":[{"berth":1,"type":"LB","status":"AVAILABLE"},{"berth":2,"type":"UB","status":"AVAILABLE"},{"berth":3,"type":"LB","status":"TAKEN"},{"berth":4,"type":"UB","status":"AVAILABLE"},{"berth":5,"type":"SL","status":"AVAILABLE"},{"berth":6,"type":"SU","status":"AVAILABLE"},{"berth":7,"type":"LB","status":"AVAILABLE"},{"berth":8,"type":"UB","status":"AVAILABLE"},{"berth":9,"type":"LB","statu
+  CHECK map again: expected 200, got 200 -> OK
+  CHECK map now shows A1-12 TAKEN -> OK
+[hold-taken] POST /api/reservations/hold -> 409
+{"error":"SEAT_TAKEN","taken":[{"berth":12,"coach":"A1"}],"status":409,"message":"Berth A1-12 was just taken by someone else. Nothing was held. Please pick again from the refreshed map."}
+  CHECK demo5 picks A1-2 + taken A1-12: expected 409, got 409 -> OK
+  CHECK 409 is SEAT_TAKEN with a clear message -> OK
+[map3] GET /api/runs/27/berths?class=2A&quota=GENERAL -> 200
+{"runId":27,"classCode":"2A","quota":"GENERAL","serverTime":"2026-12-01T22:03:15.502929","available":32,"note":"Shown as of now; another user may take a berth before you hold it.","coaches":[{"coach":"A1","berths":[{"berth":1,"type":"LB","status":"AVAILABLE"},{"berth":2,"type":"UB","status":"AVAILABLE"},{"berth":3,"type":"LB","status":"TAKEN"},{"berth":4,"type":"UB","status":"AVAILABLE"},{"berth":5,"type":"SL","status":"AVAILABLE"},{"berth":6,"type":"SU","status":"AVAILABLE"},{"berth":7,"type":"LB","status":"AVAILABLE"},{"berth":8,"type":"UB","status":"AVAILABLE"},{"berth":9,"type":"LB","statu
+  CHECK map after 409: expected 200, got 200 -> OK
+  CHECK A1-2 still AVAILABLE (no partial hold left) -> OK
+  CHECK free count 34 -> 32 (only demo4's 2 berths held) -> OK
+[hold-tatkal-berth] POST /api/reservations/hold -> 400
+{"status":400,"error":"SEAT_INVALID","message":"Berth A1-40 is not a 2A GENERAL berth on this train run.","requestId":"b54e1abe-2ae1-446b-a1c8-8c355340c561","invalid":["A1-40"]}
+  CHECK Tatkal berth A1-40 in a GENERAL request: expected 400, got 400 -> OK
+  CHECK SEAT_INVALID -> OK
+[hold-other-class] POST /api/reservations/hold -> 400
+{"status":400,"error":"SEAT_INVALID","message":"Berth B1-5 is not a 2A GENERAL berth on this train run.","requestId":"276d644c-dae1-4d38-91c4-4f54080dd6f9","invalid":["B1-5"]}
+  CHECK 3A coach B1 in a 2A request: expected 400, got 400 -> OK
+[hold-count] POST /api/reservations/hold -> 400
+{"status":400,"error":"VALIDATION_FAILED","message":"Please correct the highlighted fields.","requestId":"30651555-bcca-42dc-8a1e-baf8a98ba8d3","errors":["seats: COUNT_MISMATCH"]}
+  CHECK 1 berth for 2 passengers: expected 400, got 400 -> OK
+[hold-auto] POST /api/reservations/hold -> 201
+{"to":"PNBE","fare":{"note":"Demo fare formula, not an official fare.","total":2467.50,"totalGst":117.50,"totalBase":2350.00,"passengers":1,"perPassenger":{"gst":117.50,"total":2467.50,"baseFare":2350.00,"tatkalCharge":0.00},"totalTatkalCharge":0.00},"from":"NDLS","quota":"GENERAL","runId":27,"state":"PENDING","berths":[{"berth":1,"coach":"A1","berthType":"LB","passenger":"Asha Rao"}],"arrival":"2026-12-23T10:00:00","draftId":"0fb152c1-ae72-4f86-ba59-38bbbf601033","trainNo":"ADX01","classCode":"2A","departure":"2026-12-22T20:00:00","heldUntil":"2026-12-01T22:08:16.180874","trainName":"ADDS Exp
+  CHECK auto-assign still works (no seats): expected 201, got 201 -> OK
+SUMMARY: checks OK=22 MISMATCH=0
+RESULT: PASS

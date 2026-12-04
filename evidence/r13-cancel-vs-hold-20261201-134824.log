@@ -1,0 +1,10 @@
+[2026-12-01T13:48:24.682833700Z] Environment: Windows 11, Java 21.0.13, database addsdb_test
+[2026-12-01T13:48:25.047613100Z] R13 cancel vs hold: run=397 1A GENERAL, 24 of 24 booked, free=0
+[2026-12-01T13:48:25.319040Z] round 1: cancel=CANCELLED holds 201=1 409=9; racer user_id=626 got the freed berth; pay=200; invariant rows=0
+[2026-12-01T13:48:25.430131600Z] round 2: cancel=CANCELLED holds 201=1 409=9; racer user_id=636 got the freed berth; pay=200; invariant rows=0
+[2026-12-01T13:48:25.551541400Z] round 3: cancel=CANCELLED holds 201=1 409=9; racer user_id=646 got the freed berth; pay=200; invariant rows=0
+[2026-12-01T13:48:25.648717500Z] round 4: cancel=CANCELLED holds 201=1 409=9; racer user_id=655 got the freed berth; pay=200; invariant rows=0
+[2026-12-01T13:48:25.739015700Z] round 5: cancel=CANCELLED holds 201=1 409=9; racer user_id=674 got the freed berth; pay=200; invariant rows=0
+[2026-12-01T13:48:25.742015100Z] cancelled rows kept=5 (expected 5); confirmed 1A bookings=24 (expected 24)
+[2026-12-01T13:48:25.744015500Z] INVARIANT: berths with more than one CONFIRMED booking = 0 (0 rows: PASS)
+[2026-12-01T13:48:25.744015500Z] RESULT: PASS - cancel vs hold: at most one new holder per round, history kept, rebook allowed

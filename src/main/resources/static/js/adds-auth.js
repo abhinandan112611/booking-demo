@@ -92,7 +92,67 @@ const ADDS_AUTH = (() => {
     });
   }
 
+  /* ---- Login protection answers (LoginProtectionService). The server decides; the page only explains. ---- */
+
+  /* "45 seconds", "4 min 05 s", "23 h 59 min". */
+  function waitText(sec) {
+    const s = Math.max(0, Math.ceil(Number(sec) || 0));
+    if (s < 60) return s + (s === 1 ? ' second' : ' seconds');
+    if (s < 3600) return Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s';
+    return Math.floor(s / 3600) + ' h ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ' min';
+  }
+  /* The wait of an answer: body retry_after_seconds first, then the Retry-After header. */
+  function retryOf(r) {
+    const b = r && r.data ? Number(r.data.retry_after_seconds) : 0;
+    return b > 0 ? b : (r && r.retryAfter) || null;
+  }
+  /* Text for each code; {wait} is replaced by the live countdown. Never says whether an email is registered. */
+  const PROTECTION_TEXT = {
+    INVALID_CREDENTIALS: 'Email or password is incorrect.',
+    TOO_SOON: 'Please wait {wait} before trying again.',
+    ACCOUNT_LOCKED: 'Too many failed attempts. Sign-in for this email is locked. Try again in {wait}.',
+    IP_BLOCKED: 'Requests from your network address are blocked. Try again in {wait}.',
+    IP_BLOCKED_NO_EXPIRY: 'Requests from your network address have been blocked by an administrator.',
+    RATE_LIMITED: 'Too many requests from your network address. Please wait {wait}.',
+    CAPTCHA_REQUIRED: 'Please type the characters from the picture, then sign in again.',
+    CAPTCHA_INVALID: 'The characters did not match, or the picture had expired. Please try the new picture.'
+  };
+  /* Shows the text for an answer in el (class err, or notice for waits) with a live countdown. Returns a
+     controller {active(), seconds(), stop()}; done() runs when the wait is over. */
+  function showProtection(el, r, done) {
+    const code = (r.data && (r.data.code || r.data.error)) || '';
+    let left = retryOf(r);
+    let tpl = PROTECTION_TEXT[code] || null;
+    if (code === 'IP_BLOCKED' && !left) tpl = PROTECTION_TEXT.IP_BLOCKED_NO_EXPIRY;
+    if (r.status === 401) tpl = PROTECTION_TEXT.INVALID_CREDENTIALS + (left ? ' You can try again in {wait}.' : '');
+    if (!tpl) { el.innerHTML = '<div class="err">' + ADDS.esc(ADDS.errText(r)) + '</div>'; return { active: () => false, seconds: () => 0, stop() {} }; }
+    const box = left && code !== 'ACCOUNT_LOCKED' && code !== 'IP_BLOCKED' && r.status !== 401 ? 'notice' : 'err';
+    let timer = null;
+    const render = () => {
+      el.innerHTML = '<div class="' + box + '" data-code="' + ADDS.esc(code) + '">' +
+        ADDS.esc(tpl).replace('{wait}', '<span class="timer" id="wait-left">' + ADDS.esc(waitText(left)) + '</span>') + '</div>';
+    };
+    render();
+    if (left) {
+      const until = Date.now() + left * 1000;
+      timer = setInterval(() => {
+        left = Math.ceil((until - Date.now()) / 1000);
+        if (left <= 0) {
+          clearInterval(timer);
+          timer = null;
+          left = 0;
+          el.innerHTML = '<div class="okbox">You can try again now.</div>';
+          if (done) done();
+          return;
+        }
+        const w = el.querySelector('#wait-left');
+        if (w) w.textContent = waitText(left); else render();
+      }, 1000);
+    }
+    return { active: () => timer !== null, seconds: () => left, stop() { if (timer) clearInterval(timer); timer = null; } };
+  }
+
   return { EMAIL, NAME, MOBILE, NAME_MAX, EMAIL_MAX, PASSWORD_MIN, PASSWORD_MAX_BYTES, javaTrim, javaBlank, utf8Bytes,
     checkName, checkEmail, checkMobile, checkPassword, checkLoginEmail, checkLoginPassword, registerBody,
-    setError, bind, passwordToggle };
+    setError, bind, passwordToggle, waitText, retryOf, showProtection, PROTECTION_TEXT };
 })();

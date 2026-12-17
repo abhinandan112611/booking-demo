@@ -107,6 +107,9 @@
       if (code === 'EMAIL_TAKEN') {
         V.setError($('r-email'), null, 'This email is already registered. <a href="/login.html">Log in</a> instead, or use another email.');
         $('r-email').focus();
+      } else if (r.status === 429 || r.status === 403) {
+        // Registration rate limit (per network address per hour) or a blocked address: the server's wait, live.
+        V.showProtection($('r-msg'), r);
       } else if (id) {
         V.setError($(id), (r.data && r.data.message) || 'Please check this field.');
         $(id).focus();

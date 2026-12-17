@@ -1,0 +1,25 @@
+sql/adds_login_protection.sql on addsdb (approved by the user for this one script), 2026-12-17 22:33:17 +05:30
+SHA-256: 18105B3BFB988911CA056E0994EBBAC19127C346134AE56C73359450C76C0DF6
+-- before (users|sessions|reservations|bookings|slots|config_rules|tables)
+addsdb
+10010|4|2|2|455080|54|14
+-- run (once)
+BEGIN
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+COMMIT
+exit=0
+-- after
+addsdb
+10010|4|2|2|455080|54|18
+captcha_challenges
+login_attempts
+login_counter_resets
+security_blocks

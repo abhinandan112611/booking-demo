@@ -1,0 +1,30 @@
+mvn -o test (full suite, addsdb_test), 2026-12-17 22:33:07 +05:30, exit=0
+[INFO] Building booking-demo 1.0
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.890 s -- in booking.railway.AdminServiceTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.032 s -- in booking.railway.AuthFormRulesParityTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.094 s -- in booking.railway.AuthServiceTest
+[INFO] Tests run: 18, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.034 s -- in booking.railway.BookingValidatorTest
+[INFO] Tests run: 15, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.033 s -- in booking.railway.BookingWindowTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.402 s -- in booking.railway.CancellationServiceTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.034 s -- in booking.railway.FareCalculatorTest
+[WARNING] Tests run: 3, Failures: 0, Errors: 0, Skipped: 3, Time elapsed: 0.016 s -- in booking.railway.LoadScenariosTest
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.847 s -- in booking.railway.LoginProtectionServiceTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.497 s -- in booking.railway.R11HoldContentionTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.751 s -- in booking.railway.R13CancelVersusHoldTest
+[INFO] Running booking.railway.R14PaymentFailureTest
+[2026-12-17T17:02:56.857531600Z] R14 payment failure/timeout: run=224 class=SL GENERAL hold=5 s free=306
+[2026-12-17T17:02:56.887052800Z] FAILURE: hold=201 free while held=304 pay=200 draft state=FAILED booking rows=0
+[2026-12-17T17:03:03.925709400Z] RESULT: PASS - failure/timeout: no booking row, draft FAILED/EXPIRED, berths free after expiry; late success rejected
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.197 s -- in booking.railway.R14PaymentFailureTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.361 s -- in booking.railway.R15IdempotencyTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.116 s -- in booking.railway.R16LockOrderTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.497 s -- in booking.railway.R20SeatRaceTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.025 s -- in booking.railway.RefundCalculatorTest
+[WARNING] Tests run: 1, Failures: 0, Errors: 0, Skipped: 1, Time elapsed: 0.007 s -- in booking.railway.RepeatRunnerTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.249 s -- in booking.railway.ReservationServiceTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.209 s -- in booking.railway.RuleConfigTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.195 s -- in booking.railway.SearchServiceTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.287 s -- in booking.railway.SeatSelectionTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.038 s -- in booking.web.LoginProtectionWebTest
+[WARNING] Tests run: 142, Failures: 0, Errors: 0, Skipped: 4
+[INFO] BUILD SUCCESS

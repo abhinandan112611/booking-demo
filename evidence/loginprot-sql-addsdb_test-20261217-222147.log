@@ -1,0 +1,47 @@
+sql/adds_login_protection.sql on addsdb_test, 2026-12-17 22:21:47 +05:30
+SHA-256: 18105B3BFB988911CA056E0994EBBAC19127C346134AE56C73359450C76C0DF6
+-- before
+addsdb_test
+10034|0|1|2|455080|54
+-- run 1
+BEGIN
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+COMMIT
+exit=0
+-- run 2 (idempotency)
+BEGIN
+CREATE TABLE
+psql:sql/adds_login_protection.sql:22: NOTICE:  relation "login_attempts" already exists, skipping
+psql:sql/adds_login_protection.sql:23: NOTICE:  relation "login_attempts_ip_time" already exists, skipping
+CREATE INDEX
+psql:sql/adds_login_protection.sql:24: NOTICE:  relation "login_attempts_email_time" already exists, skipping
+CREATE INDEX
+psql:sql/adds_login_protection.sql:38: NOTICE:  relation "security_blocks" already exists, skipping
+CREATE TABLE
+psql:sql/adds_login_protection.sql:39: NOTICE:  relation "security_blocks_lookup" already exists, skipping
+CREATE INDEX
+psql:sql/adds_login_protection.sql:49: NOTICE:  relation "login_counter_resets" already exists, skipping
+CREATE TABLE
+psql:sql/adds_login_protection.sql:50: NOTICE:  relation "login_counter_resets_lookup" already exists, skipping
+CREATE INDEX
+psql:sql/adds_login_protection.sql:61: NOTICE:  relation "captcha_challenges" already exists, skipping
+CREATE TABLE
+psql:sql/adds_login_protection.sql:62: NOTICE:  relation "captcha_challenges_ip_time" already exists, skipping
+CREATE INDEX
+COMMIT
+exit=0
+-- after
+addsdb_test
+10034|0|1|2|455080|54
+captcha_challenges rows=0
+login_attempts rows=0
+login_counter_resets rows=0
+security_blocks rows=0

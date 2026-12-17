@@ -30,7 +30,18 @@
         <p class="hint fhint" id="l-pass-hint">Required.</p>
         <p class="field-err" id="l-pass-err" role="alert"></p>
       </div>
-      <div id="l-msg" role="alert"></div>
+      <!-- Shown only when the server asks for a CAPTCHA (after 3 failed sign-ins for an email or from your network). -->
+      <div class="fld hidden" id="l-captcha-box">
+        <label class="f" for="l-captcha">Type the characters in the picture</label>
+        <div class="captcha-row">
+          <img id="l-captcha-img" class="captcha-img" width="200" height="70" alt="CAPTCHA picture: type the characters you see">
+          <button class="btn btn-ghost btn-sm" type="button" id="l-captcha-new">New picture</button>
+        </div>
+        <input class="in" id="l-captcha" type="text" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. K7MPQ" aria-describedby="l-captcha-hint l-captcha-err">
+        <p class="hint fhint" id="l-captcha-hint">Letters and digits, not case-sensitive. Each picture works once and for 5 minutes.</p>
+        <p class="field-err" id="l-captcha-err" role="alert"></p>
+      </div>
+      <div id="l-msg" role="alert" aria-live="polite"></div>
       <button class="btn btn-primary mt" type="submit" id="l-go">Sign in</button>
       <p class="hint">Test accounts: demo1@adds-demo.invalid to demo5@adds-demo.invalid, shared password adds-demo-2026.</p>
     </div>
@@ -51,25 +62,65 @@
     .map(([input, check]) => ({ input, run: V.bind(input, check) }));
   V.passwordToggle($('l-pass-toggle'), $('l-pass'));
   $('l-email').focus();
+  // Login protection (server-side): wrong password 401, wait 429 TOO_SOON / RATE_LIMITED, locked 423,
+  // blocked 403, CAPTCHA 400. The page shows the server's wait as a live countdown and the CAPTCHA when asked.
+  let captchaId = null;
+  let wait = null;
+  async function loadCaptcha() {
+    $('l-captcha-box').classList.remove('hidden');
+    $('l-captcha').value = '';
+    V.setError($('l-captcha'), '');
+    const r = await ADDS.api('GET', '/api/auth/captcha');
+    if (!r.ok) {
+      captchaId = null;
+      $('l-captcha-img').removeAttribute('src');
+      V.setError($('l-captcha'), r.status === 429 ? 'Too many new pictures. Wait a minute, then press New picture.' : 'The picture could not be loaded. Press New picture.');
+      return;
+    }
+    captchaId = r.data.captchaId;
+    $('l-captcha-img').src = r.data.image;
+  }
+  $('l-captcha-new').addEventListener('click', loadCaptcha);
+  const captchaShown = () => !$('l-captcha-box').classList.contains('hidden');
+
   let busy = false;
   $('login').addEventListener('submit', async e => {
     e.preventDefault();
     if (busy) return;
+    // Still waiting: say so again instead of sending a request the server would refuse.
+    if (wait && wait.active()) {
+      const w = $('wait-left');
+      if (w) { w.parentElement.classList.remove('flash'); void w.offsetWidth; w.parentElement.classList.add('flash'); }
+      return;
+    }
+    if (wait) wait.stop();
     $('l-msg').innerHTML = '';
     const bad = fields.filter(f => !f.run());
+    if (captchaShown() && V.javaBlank($('l-captcha').value)) {
+      V.setError($('l-captcha'), 'Type the characters from the picture.');
+      bad.push({ input: $('l-captcha') });
+    } else if (captchaShown()) {
+      V.setError($('l-captcha'), '');
+    }
     if (bad.length) { bad[0].input.focus(); return; }
     busy = true;
     $('l-go').textContent = 'Signing in...';
-    const r = await ADDS.api('POST', '/api/auth/login', { email: V.javaTrim($('l-email').value), password: $('l-pass').value });
+    const body = { email: V.javaTrim($('l-email').value), password: $('l-pass').value };
+    if (captchaShown() && captchaId) { body.captchaId = captchaId; body.captchaAnswer = $('l-captcha').value.trim(); }
+    const r = await ADDS.api('POST', '/api/auth/login', body);
     busy = false;
     $('l-go').textContent = 'Sign in';
     if (!r.ok) {
       $('l-pass').value = '';
       // Every 401 (unknown email, wrong password, account without a password) gets the same text,
       // so the page never tells whether an email is registered.
-      if (r.status === 401) ADDS.showError($('l-msg'), 'Email or password is incorrect.');
-      else ADDS.showError($('l-msg'), r);
-      $('l-pass').focus();
+      wait = V.showProtection($('l-msg'), r);
+      // A CAPTCHA is used up by any try: show a fresh one whenever the server says one is needed.
+      if (r.data && r.data.captcha_required) await loadCaptcha();
+      else if (captchaShown()) { $('l-captcha').value = ''; }
+      const code = r.data && (r.data.code || r.data.error);
+      if (code === 'CAPTCHA_REQUIRED' || code === 'CAPTCHA_INVALID') $('l-captcha').focus();
+      else $('l-pass').focus();
       return;
     }
     location.replace(next);

@@ -1,0 +1,128 @@
+Login protection curl probes, part 1 - app on addsdb_test - 2026-12-17 22:31:28 +05:30
+Simulated client IPs via X-Forwarded-For (DEMO_ALLOW_SIMULATED_IP=true for this probe run only); documentation IPs and lp-probe-* emails
+== pages
+PASS GET /login.html 200
+PASS GET /register.html 200
+PASS GET /admin.html 200
+PASS GET /js/adds-auth.js 200
+PASS GET /js/adds.js 200
+PASS GET /css/adds.css 200
+PASS login.html has CAPTCHA box, image, input, New picture button
+PASS login.html calls /api/auth/captcha and sends captchaId/captchaAnswer
+PASS adds-auth.js has text for INVALID_CREDENTIALS
+PASS adds-auth.js has text for TOO_SOON
+PASS adds-auth.js has text for ACCOUNT_LOCKED
+PASS adds-auth.js has text for IP_BLOCKED
+PASS adds-auth.js has text for RATE_LIMITED
+PASS adds-auth.js has text for CAPTCHA_REQUIRED
+PASS adds-auth.js has text for CAPTCHA_INVALID
+PASS adds-auth.js countdown element
+PASS admin.html has Blocked section, unblock button and add-IP form
+== 401 INVALID_CREDENTIALS: the five 401 cases have one body (each from its own address, first failure)
+  login ip=192.0.2.201 -> 401 Retry-After= {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","code":"INVALID_CREDENTIALS","retry_after_seconds":null,"captcha_required":false}
+PASS 401 for 192.0.2.201
+  login ip=192.0.2.202 -> 401 Retry-After= {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","code":"INVALID_CREDENTIALS","retry_after_seconds":null,"captcha_required":false}
+PASS 401 for 192.0.2.202
+  login ip=192.0.2.203 -> 401 Retry-After= {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","code":"INVALID_CREDENTIALS","retry_after_seconds":null,"captcha_required":false}
+PASS 401 for 192.0.2.203
+  login ip=192.0.2.204 -> 401 Retry-After= {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","code":"INVALID_CREDENTIALS","retry_after_seconds":null,"captcha_required":false}
+PASS 401 for 192.0.2.204
+  login ip=192.0.2.205 -> 401 Retry-After= {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","code":"INVALID_CREDENTIALS","retry_after_seconds":null,"captcha_required":false}
+PASS 401 for 192.0.2.205
+PASS five 401 bodies identical (requestId removed)
+  body: {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","code":"INVALID_CREDENTIALS","retry_after_seconds":null,"captcha_required":false}
+PASS 401 keeps status/error/message and adds code INVALID_CREDENTIALS
+== 429 TOO_SOON (progressive delay) with Retry-After
+  login ip=203.0.113.110 -> 401 Retry-After= {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","code":"INVALID_CREDENTIALS","retry_after_seconds":null,"captcha_required":false}
+PASS 1st failure 401, no wait
+  login ip=203.0.113.110 -> 401 Retry-After=1 {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","code":"INVALID_CREDENTIALS","retry_after_seconds":1,"captcha_required":false}
+PASS 2nd failure 401, retry 1 s + Retry-After: 1
+  login ip=203.0.113.110 -> 429 Retry-After=1 {"status":429,"error":"TOO_SOON","message":"Please wait 1 second before trying again.","code":"TOO_SOON","retry_after_seconds":1,"captcha_required":false}
+PASS immediate 3rd try 429 TOO_SOON + Retry-After
+  login ip=203.0.113.110 -> 401 Retry-After=2 {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","code":"INVALID_CREDENTIALS","retry_after_seconds":2,"captcha_required":true}
+PASS after the wait: 3rd failure 401, retry 2 s, captcha_required true
+== 400 CAPTCHA_REQUIRED / CAPTCHA_INVALID
+  login ip=203.0.113.110 -> 400 Retry-After= {"status":400,"error":"CAPTCHA_REQUIRED","message":"Please complete the CAPTCHA to continue.","code":"CAPTCHA_REQUIRED","retry_after_seconds":null,"captcha_required":true}
+PASS 4th try without CAPTCHA -> 400 CAPTCHA_REQUIRED
+PASS GET /api/auth/captcha 200 {captchaId, PNG data URL, 300 s}, Cache-Control no-store
+  login ip=203.0.113.110 -> 400 Retry-After= {"status":400,"error":"CAPTCHA_INVALID","message":"The CAPTCHA answer was wrong or has expired. Please try a new one.","code":"CAPTCHA_INVALID","retry_after_seconds":null,"captcha_required":true}
+PASS wrong answer -> 400 CAPTCHA_INVALID
+  login ip=203.0.113.110 -> 400 Retry-After= {"status":400,"error":"CAPTCHA_INVALID","message":"The CAPTCHA answer was wrong or has expired. Please try a new one.","code":"CAPTCHA_INVALID","retry_after_seconds":null,"captcha_required":true}
+PASS reused challenge -> 400 CAPTCHA_INVALID
+PASS challenge stored as 64-hex hash and marked used
+== 403 IP_BLOCKED: password spraying (3 emails from one address) -> 24 h block; registration refused too
+  login ip=198.51.100.120 -> 401 Retry-After= {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","code":"INVALID_CREDENTIALS","retry_after_seconds":null,"captcha_required":false}
+  login ip=198.51.100.120 -> 401 Retry-After= {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","code":"INVALID_CREDENTIALS","retry_after_seconds":null,"captcha_required":false}
+  login ip=198.51.100.120 -> 403 Retry-After=86400 {"status":403,"error":"IP_BLOCKED","message":"Requests from this network address are temporarily blocked.","code":"IP_BLOCKED","retry_after_seconds":86400,"captcha_required":false}
+PASS 3rd email from the same address -> 403 IP_BLOCKED, about 24 h, Retry-After
+  login ip=198.51.100.120 -> 403 Retry-After=86400 {"status":403,"error":"IP_BLOCKED","message":"Requests from this network address are temporarily blocked.","code":"IP_BLOCKED","retry_after_seconds":86400,"captcha_required":false}
+PASS correct password from the blocked address -> 403
+  register -> 403 {"status":403,"error":"IP_BLOCKED","message":"Requests from this network address are temporarily blocked.","requestId":"a795eb9f-b2fd-4636-95e7-afed3fe7bb72","code":"IP_BLOCKED","retry_after_seconds":86400,"captcha_required":false}
+PASS register from the blocked address -> 403 IP_BLOCKED
+  block row: IP 198.51.100.120 AUTOMATIC | Password spraying: failed logins for 3 different emails within 5 minutes (blocked for 24 h) | expires in 23:59
+== loopback (no X-Forwarded-For): never auto-blocked, 401 stays 401
+  login ip=loopback -> 401 Retry-After= {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","code":"INVALID_CREDENTIALS","retry_after_seconds":null,"captcha_required":false}
+  login ip=loopback -> 401 Retry-After= {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","code":"INVALID_CREDENTIALS","retry_after_seconds":null,"captcha_required":false}
+  login ip=loopback -> 401 Retry-After= {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","code":"INVALID_CREDENTIALS","retry_after_seconds":null,"captcha_required":true}
+PASS 3 emails from loopback: still 401, no 24 h block
+== 429 RATE_LIMITED: 20 login requests per minute per address
+PASS 20 correct logins from one address -> 200 each
+  login ip=192.0.2.130 -> 429 Retry-After=58 {"status":429,"error":"RATE_LIMITED","message":"Too many login requests from this network address. Limit is 20 per minute.","code":"RATE_LIMITED","retry_after_seconds":58,"captcha_required":false}
+PASS 21st within the minute -> 429 RATE_LIMITED + Retry-After <= 60
+== 429 RATE_LIMITED: 20 registrations per hour per address; 400/409 bodies unchanged
+PASS 400 NAME_INVALID body unchanged
+PASS 409 EMAIL_TAKEN body unchanged
+  21st register -> 429 Retry-After=3599 {"status":429,"error":"RATE_LIMITED","message":"Too many registration requests from this network address. Limit is 20 per hour.","requestId":"873251dd-ecb8-4003-87b8-d484ab5b6812","code":"RATE_LIMITED","retry_after_seconds":3599,"captcha_required":false}
+PASS 21st registration within the hour -> 429 RATE_LIMITED, Retry-After about 3600
+== admin: blocks list / manual block / unblock (X-Admin-Token)
+PASS GET /api/admin/blocks without token -> 403
+PASS with a wrong token -> 403 ADMIN_TOKEN_INVALID
+PASS with the token -> 200, lists the spraying block and the limits
+PASS manual block 203.0.113.140 (no expiry) -> 200 MANUAL
+PASS manual block of a host name -> 400 IP_INVALID
+  login ip=203.0.113.140 -> 403 Retry-After= {"status":403,"error":"IP_BLOCKED","message":"Requests from this network address have been blocked by an administrator.","code":"IP_BLOCKED","retry_after_seconds":null,"captcha_required":false}
+PASS login from the manually blocked address -> 403 IP_BLOCKED, no Retry-After
+  login ip=203.0.113.140 -> 403 Retry-After= {"status":403,"error":"IP_BLOCKED","message":"Requests from this network address have been blocked by an administrator.","code":"IP_BLOCKED","retry_after_seconds":null,"captcha_required":false}
+PASS unblock without token -> 403, still blocked
+PASS unblock with token -> 200
+  login ip=203.0.113.140 -> 200 Retry-After= {"id":5,"name":"Demo Account 5","email":"demo5@adds-demo.invalid","aadhaarVerified":false}
+PASS login from that address works again -> 200
+PASS history kept: attempts from 203.0.113.140 still stored (3)
+== attempt log columns
+  BLOCKED CAPTCHA_INVALID n=2
+BLOCKED CAPTCHA_REQUIRED n=1
+BLOCKED IP_BLOCKED n=4
+BLOCKED RATE_LIMITED n=2
+FAILED - n=7
+FAILED EMAIL_TAKEN n=1
+FAILED NAME_INVALID n=19
+SUCCESS - n=21
+PASS user agent recorded
+SUMMARY part 1: pass=53 fail=0
+
+Login protection curl probes, part 2 (423 ACCOUNT_LOCKED with real CAPTCHA solves) - 2026-12-17 22:31:48 +05:30
+  login ip=203.0.113.150 -> 401 Retry-After= {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","code":"INVALID_CREDENTIALS","retry_after_seconds":null,"captcha_required":false}
+PASS failure 1 -> 401
+  login ip=203.0.113.150 -> 401 Retry-After=1 {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","code":"INVALID_CREDENTIALS","retry_after_seconds":1,"captcha_required":false}
+PASS failure 2 -> 401 retry 1
+  login ip=203.0.113.150 -> 401 Retry-After=2 {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","code":"INVALID_CREDENTIALS","retry_after_seconds":2,"captcha_required":true}
+PASS failure 3 -> 401, CAPTCHA needed next
+  CAPTCHA 1 read from the picture by the tester as 'x2h86'
+  login ip=203.0.113.150 -> 401 Retry-After=4 {"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.","code":"INVALID_CREDENTIALS","retry_after_seconds":4,"captcha_required":true}
+PASS attempt with solved CAPTCHA 1 -> 401
+  CAPTCHA 2 read from the picture by the tester as 'PU5XA'
+  login ip=203.0.113.150 -> 423 Retry-After=1800 {"status":423,"error":"ACCOUNT_LOCKED","message":"Too many failed login attempts. This account is temporarily locked.","code":"ACCOUNT_LOCKED","retry_after_seconds":1800,"captcha_required":false}
+PASS attempt with solved CAPTCHA 2 -> 423
+  login ip=203.0.113.150 -> 423 Retry-After=1800 {"status":423,"error":"ACCOUNT_LOCKED","message":"Too many failed login attempts. This account is temporarily locked.","code":"ACCOUNT_LOCKED","retry_after_seconds":1800,"captcha_required":false}
+PASS CORRECT password while locked -> 423 ACCOUNT_LOCKED, Retry-After about 1800
+  login ip=203.0.113.151 -> 423 Retry-After=1800 {"status":423,"error":"ACCOUNT_LOCKED","message":"Too many failed login attempts. This account is temporarily locked.","code":"ACCOUNT_LOCKED","retry_after_seconds":1800,"captcha_required":false}
+PASS CORRECT password from another address while locked -> 423
+PASS blocked tries are not failures: FAILED rows for demo4 = 5
+  lock row: ACCOUNT AUTOMATIC | 5 failed logins (last from 203.0.113.150) | expires in 00:29:59
+PASS admin unblock of the lock -> 200
+  login ip=203.0.113.150 -> 200 Retry-After= {"id":4,"name":"Demo Account 4","email":"demo4@adds-demo.invalid","aadhaarVerified":false}
+PASS after unblock (and IP counter reset) the correct password -> 200
+SUMMARY part 2: pass=10 fail=0
+
+Note: a first run of part 1 had 2 FAILs that were a bug in the probe itself (its requestId-stripping regex expected a trailing comma; the 400/409 bodies were exactly {"status","error","message","requestId"}). The regex was fixed, the probe rows were cleaned, and part 1 was re-run in full (above).
+After unblocking demo4 the IP 203.0.113.150 still had 5 failures within 5 minutes (CAPTCHA still due for that address), so the probe wrote one IP counter reset before the final 200 login.

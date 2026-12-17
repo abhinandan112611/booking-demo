@@ -25,6 +25,22 @@
       <div class="card-b" id="summary"></div></section>
     <section class="card mt"><div class="card-h"><b>Latest reservations</b><span class="hint">User id only, no names or emails</span></div>
       <div class="card-b" id="recent"></div></section>
+    <section class="card mt" id="blocked-card"><div class="card-h"><b>Blocked</b><button class="btn btn-ghost btn-sm" type="button" id="blocks-refresh">Refresh</button></div>
+      <div class="card-b">
+        <p class="hint">Active account locks (by email, shown partly hidden) and IP blocks. Unblock lifts the lock or block and restarts the failure counters for that email or address; the attempt history is kept.</p>
+        <div id="blocks"></div>
+        <form class="mt" id="add-ip" autocomplete="off" novalidate>
+          <h3>Block an IP address</h3>
+          <div class="row">
+            <label class="f" for="b-ip">IP address</label><input class="in" id="b-ip" placeholder="203.0.113.7" maxlength="45" style="max-width:200px" required>
+            <label class="f" for="b-reason">Reason</label><input class="in" id="b-reason" maxlength="200" placeholder="Why" style="max-width:260px" required>
+            <label class="f" for="b-mins">Minutes</label><input class="in" id="b-mins" type="number" min="1" max="525600" placeholder="empty = until unblocked" style="max-width:190px">
+            <button class="btn btn-danger" type="submit">Block</button>
+          </div>
+          <div id="b-msg" class="mt"></div>
+        </form>
+        <details class="mt"><summary>Limits in force</summary><div id="limits"></div></details>
+      </div></section>
     <section class="card mt"><div class="card-h"><b>Tatkal override</b></div>
       <form class="card-b" id="tk" autocomplete="off">
         <p class="hint">Tatkal opens only on the day before the journey. You can keep it open for one run for some minutes.</p>
@@ -75,7 +91,40 @@
       '<h4>Bookings</h4>' + kv(d.bookingsByStatus) + '<h4>Reservations</h4>' + kv(d.reservationsByStatus) + '<h4>Drafts</h4>' + kv(d.draftsByState) + '</div></div>';
     const r = await ADDS.api('GET', '/api/admin/reservations?limit=20', undefined, H());
     $('recent').innerHTML = r.ok ? rows(r.data) : '<div class="err">' + ADDS.esc(ADDS.errText(r)) + '</div>';
+    loadBlocks();
   }
+  // An email is shown partly hidden (first 2 and last character of the name part), like the user-id-only lists.
+  const mask = v => { const i = v.lastIndexOf('@'); if (i < 0) return v; const n = v.slice(0, i); return (n.length <= 3 ? n.slice(0, 1) : n.slice(0, 2) + '***' + n.slice(-1)) + v.slice(i); };
+  const left = s => s == null ? 'until unblocked' : (s >= 3600 ? Math.floor(s / 3600) + ' h ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ' min' : Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s');
+  async function loadBlocks() {
+    const r = await ADDS.api('GET', '/api/admin/blocks', undefined, H());
+    if (!r.ok) { $('blocks').innerHTML = '<div class="err">' + ADDS.esc(ADDS.errText(r)) + '</div>'; return; }
+    const list = r.data.blocks || [];
+    $('blocks').innerHTML = !list.length ? '<p class="hint">Nothing is blocked.</p>' :
+      '<table class="t"><tr><th>Type</th><th>Email / IP</th><th>Reason</th><th>Source</th><th>Since</th><th>Time left</th><th></th></tr>' +
+      list.map(b => '<tr><td>' + (b.type === 'IP' ? 'IP' : 'Account') + '</td><td>' + ADDS.esc(b.type === 'IP' ? b.value : mask(b.value)) +
+        '</td><td>' + ADDS.esc(b.reason) + '</td><td>' + ADDS.esc(b.source === 'MANUAL' ? 'manual' : 'automatic') + '</td><td>' + ADDS.stamp(b.createdAt) +
+        '</td><td>' + ADDS.esc(left(b.secondsLeft)) + '</td><td><button class="btn btn-ghost btn-sm" type="button" data-unblock="' + Number(b.id) + '">Unblock</button></td></tr>').join('') +
+      '</table>';
+    $('limits').innerHTML = kv(r.data.limits);
+  }
+  $('blocks-refresh').addEventListener('click', loadBlocks);
+  $('blocks').addEventListener('click', async e => {
+    const id = e.target && e.target.getAttribute('data-unblock');
+    if (!id) return;
+    const r = await ADDS.api('POST', '/api/admin/blocks/' + encodeURIComponent(id) + '/unblock', undefined, H());
+    if (!r.ok) ADDS.showError($('b-msg'), r); else $('b-msg').innerHTML = '<div class="okbox">Unblocked.</div>';
+    loadBlocks();
+  });
+  $('add-ip').addEventListener('submit', async e => {
+    e.preventDefault();
+    const mins = $('b-mins').value.trim();
+    const r = await ADDS.api('POST', '/api/admin/blocks', { ip: $('b-ip').value.trim(), reason: $('b-reason').value.trim(), minutes: mins ? Number(mins) : null }, H());
+    if (!r.ok) { ADDS.showError($('b-msg'), r); return; }
+    $('b-msg').innerHTML = '<div class="okbox">Blocked ' + ADDS.esc(r.data.value) + ' (' + ADDS.esc(left(r.data.secondsLeft)) + ').</div>';
+    $('add-ip').reset();
+    loadBlocks();
+  });
   $('tok').addEventListener('submit', e => { e.preventDefault(); sessionStorage.setItem('addsAdmin', $('token').value); $('token').value = ''; load(); });
   $('forget').addEventListener('click', () => { sessionStorage.removeItem('addsAdmin'); $('panel').classList.add('hidden'); $('msg').innerHTML = ''; });
   $('refresh').addEventListener('click', load);

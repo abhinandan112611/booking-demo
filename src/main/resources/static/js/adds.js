@@ -39,7 +39,9 @@ const ADDS = (() => {
     if (text) {
       try { data = JSON.parse(text); } catch (e) { data = { message: text.slice(0, 200) }; }
     }
-    return { status: res.status, ok: res.ok, data: data || {} };
+    // retryAfter: seconds from the Retry-After header (login protection answers), or null.
+    const ra = Number(res.headers.get('Retry-After'));
+    return { status: res.status, ok: res.ok, data: data || {}, retryAfter: ra > 0 ? ra : null };
   }
 
   function key() {

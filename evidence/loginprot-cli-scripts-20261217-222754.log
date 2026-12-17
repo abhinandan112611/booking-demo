@@ -1,0 +1,61 @@
+CLI script test on addsdb_test, 2026-12-17 22:27:54 +05:30
+-- seed 3 test blocks (documentation IPs, test email)
+INSERT 0 3
+-- adds-list-blocks.ps1 --db addsdb_test
+Active locks and blocks on database addsdb_test :
+ id |  type   |          value           |  source   |       reason       |        since        |    time_left    
+----+---------+--------------------------+-----------+--------------------+---------------------+-----------------
+ 20 | ACCOUNT | lp-cli@adds-demo.invalid | AUTOMATIC | cli test           | 2026-12-17 22:27:55 | 0d 00:29:59
+ 19 | IP      | 203.0.113.98             | MANUAL    | cli test no expiry | 2026-12-17 22:27:55 | until unblocked
+ 18 | IP      | 203.0.113.99             | MANUAL    | cli test           | 2026-12-17 22:27:55 | 0d 00:09:59
+
+ active_blocks 
+---------------
+             3
+exit=0
+-- adds-unblock.ps1 --db addsdb_test --ip 203.0.113.99
+Unblocking on database addsdb_test :
+     target      | blocks_lifted | counters_reset 
+-----------------+---------------+----------------
+ ip 203.0.113.99 |             1 |              1
+exit=0
+-- adds-unblock.ps1 --db addsdb_test --email LP-CLI@adds-demo.invalid
+Unblocking on database addsdb_test :
+             target             | blocks_lifted | counters_reset 
+--------------------------------+---------------+----------------
+ email lp-cli@adds-demo.invalid |             1 |              1
+exit=0
+-- adds-unblock.ps1 --db addsdb_test --all
+Unblocking on database addsdb_test :
+   target   | blocks_lifted | counters_reset 
+------------+---------------+----------------
+ all active |             1 |              1
+exit=0
+-- bad input: --ip 'x; drop table users'
+Not an IP address: x; drop table users
+exit=2
+-- refused database: --db bookingdb --all
+Only addsdb or addsdb_test.
+exit=2
+-- no option
+Usage: adds-unblock.ps1 (--all | --ip X | --email X | --loopback)... [--db addsdb|addsdb_test]
+exit=2
+-- list again
+Active locks and blocks on database addsdb_test :
+ id | type | value | source | reason | since | time_left 
+----+------+-------+--------+--------+-------+-----------
+
+ active_blocks 
+---------------
+             0
+exit=0
+-- rows kept (history) for the 3 test values, and the counter-reset rows written
+203.0.113.98 unblocked_by=cli
+203.0.113.99 unblocked_by=cli
+lp-cli@adds-demo.invalid unblocked_by=cli
+IP 203.0.113.99 by cli
+ACCOUNT lp-cli@adds-demo.invalid by cli
+IP 203.0.113.98 by cli
+-- cleanup of the test rows
+DELETE 3
+DELETE 3

@@ -8,6 +8,7 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -45,7 +46,12 @@ public class GlobalExceptionHandler {
         b.put("message", e.getMessage());
         b.put("requestId", MDC.get(RequestIdFilter.MDC_KEY));
         b.putAll(e.details());
-        return ResponseEntity.status(e.status()).body(b);
+        ResponseEntity.BodyBuilder r = ResponseEntity.status(e.status());
+        // Login protection answers carry the wait in the body and, when there is one, in Retry-After (seconds).
+        if (e.details().get("retry_after_seconds") instanceof Number n && n.intValue() > 0) {
+            r.header(HttpHeaders.RETRY_AFTER, String.valueOf(n.intValue()));
+        }
+        return r.body(b);
     }
 
     @ExceptionHandler({MissingServletRequestParameterException.class,

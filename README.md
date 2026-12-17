@@ -12,7 +12,7 @@ load and then fixed it with a hold, a transaction and a partial unique index. AD
 a Spring Boot web layer, a plain HTML/JS frontend and a 10,000-user load test, without changing the engine.
 
 Contents: [Run it](#run-it) - [Demo accounts](#demo-accounts) - [Architecture](#architecture) -
-[API](#api) - [Tests](#tests) - [Test-case table](#test-case-table) - [Load test](#load-test-measured-on-this-laptop) -
+[API](#api) - [Login protection](#login-protection) - [Tests](#tests) - [Test-case table](#test-case-table) - [Load test](#load-test-measured-on-this-laptop) -
 [Real vs synthetic data](#which-data-is-real-and-which-is-synthetic) - [Disclosures](#disclosures-and-limitations) -
 [Viewing the database](#viewing-the-database)
 
@@ -35,6 +35,7 @@ Needs JDK 21, Maven 3.9+, PostgreSQL 17, Git. Commands are for Windows PowerShel
         psql -w -v ON_ERROR_STOP=1 -U booking_app -h localhost -d addsdb -f sql\stations_seed.sql
         psql -w -v ON_ERROR_STOP=1 -U booking_app -h localhost -d addsdb -f sql\adds_generate.sql
         psql -w -v ON_ERROR_STOP=1 -U booking_app -h localhost -d addsdb -f sql\adds_gst_base.sql
+        psql -w -v ON_ERROR_STOP=1 -U booking_app -h localhost -d addsdb -f sql\adds_login_protection.sql
 
    `adds_generate.sql` creates a 62-day run window that starts at the current date. The expected counts are
    182 stations, 10 trains, 620 runs, 455,080 berths, 10,005 users and 54 config rules.
@@ -121,7 +122,8 @@ What ADDS adds on top:
 | Method and path | What it does |
 |---|---|
 | `GET /api/health` | DB check, current database, server time, session settings |
-| `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/me` | Accounts and sessions (BCrypt cost 10; only the SHA-256 of the session token is stored) |
+| `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/me` | Accounts and sessions (BCrypt cost 10; only the SHA-256 of the session token is stored). Login and registration go through the [login protection](#login-protection); login accepts optional `captchaId` and `captchaAnswer` |
+| `GET /api/auth/captcha` | New self-hosted image CAPTCHA `{provider, captchaId, image (PNG data URL), expiresInSeconds}`; at most 10 per address per minute |
 | `POST /api/me/aadhaar-demo-verify` | Sets or clears the simulated Aadhaar flag (no Aadhaar data) |
 | `GET /api/stations?q=` | Station autocomplete |
 | `GET /api/trains/search?from=&to=&date=&quota=&class=` | Trains with live availability, fare and booking window |
@@ -132,19 +134,54 @@ What ADDS adds on top:
 | `GET /api/reservations`, `GET /api/pnr/{pnr}` | Booking history and PNR status (owner only) |
 | `GET /api/reservations/{pnr}/refund-preview?bookingIds=`, `POST /api/reservations/{pnr}/cancel` | Refund preview and full or partial cancel |
 | `GET /api/admin/summary`, `/reservations`, `/runs`, `POST /api/admin/open-tatkal`, `POST /api/admin/reset` | Demo profile only, `X-Admin-Token` header. Reset refuses unless the database is `addsdb_test`. Lists show user ids only, no names or emails. |
+| `GET /api/admin/blocks`, `POST /api/admin/blocks` `{ip, reason, minutes}`, `POST /api/admin/blocks/{id}/unblock` | Demo profile only, `X-Admin-Token`. Active account locks / IP blocks with the limits in force; manual IP block (no expiry when `minutes` is empty); unblock (restarts that email's or address's counters, keeps the attempt history) |
+
+## Login protection
+
+Five brute-force protections on `POST /api/auth/login`, checked **before** the password, in this order
+(`LoginProtectionService`; the reference logic was ported from the team's Python project and re-written for
+plain JDBC). Every limit is in `application.properties` (`adds.login.*`) with an environment override:
+
+| # | Protection | Default | Answer |
+|---|---|---|---|
+| 1 | IP blocklist: manual (admin) or automatic 24 h on password spraying (failures for 3 different emails from one address within 5 min) or high velocity (9 password attempts within 60 s) | `SPRAYING_EMAIL_THRESHOLD=3`, `SPRAYING_WINDOW_MINUTES=5`, `VELOCITY_THRESHOLD=9`, `VELOCITY_WINDOW_SECONDS=60`, `AUTO_BLOCK_DURATION_HOURS=24`, `AUTO_BLOCK_EXEMPT_LOOPBACK=true` | 403 `IP_BLOCKED` (login and registration only) |
+| 2 | IP rate limit: 20 login requests per minute; 20 registrations per hour; 10 failed logins from one address within 5 min block it for 30 min | `IP_MAX_REQUESTS_PER_MINUTE=20`, `REGISTER_MAX_PER_HOUR=20`, `IP_MAX_FAILURES=10`, `IP_FAILURE_WINDOW_MINUTES=5`, `IP_BLOCK_DURATION_MINUTES=30` | 429 `RATE_LIMITED` (403 `IP_BLOCKED` for the 30-min block) |
+| 3 | Account lockout: 5 failures for one email (since its last success, within 30 min) lock it for 30 min; the correct password is refused while locked; emails without an account are locked the same way | `LOCKOUT_MAX_FAILURES=5`, `LOCKOUT_WINDOW_MINUTES=30`, `LOCKOUT_DURATION_MINUTES=30` | 423 `ACCOUNT_LOCKED` |
+| 4 | Progressive delay for an email + address pair: from the 2nd consecutive failure wait 1, 2, 4, 8 ... s (max 60); early tries are refused, no thread sleeps | `BACKOFF_START_AFTER_FAILURES=2`, `BACKOFF_BASE_SECONDS=1`, `BACKOFF_MAX_SECONDS=60` | 429 `TOO_SOON` |
+| 5 | CAPTCHA after 3 failures for an email or from an address: self-hosted PNG drawn with the JDK (offline), checked only on the server, case-insensitive, single use, 5 minutes, only a salted SHA-256 of the answer is stored; provider interface `CaptchaProvider` for a hosted service later | `CAPTCHA_AFTER_FAILURES=3`, `CAPTCHA_TTL_SECONDS=300`, `CAPTCHA_PROVIDER=image` | 400 `CAPTCHA_REQUIRED` / `CAPTCHA_INVALID` |
+
+Wrong credentials stay 401 with one body for every case (unknown email, wrong or empty password, account without
+a password), now with three added fields: `{"status":401,"error":"LOGIN_FAILED","message":"Email or password is wrong.",
+"code":"INVALID_CREDENTIALS","retry_after_seconds":null,"captcha_required":false}`. Protection answers use the same
+shape (`error` = `code`) and send `Retry-After` when there is a wait. Every attempt (login and registration) is stored in
+`login_attempts` (time, email, IP, user agent, outcome, reason); rejected attempts are `BLOCKED` and never count as
+failures. Locks and blocks are rows in `security_blocks` (kept as history), so they survive restarts and are shared by
+several app instances; all windows use the database clock. The client IP is the connection address; `X-Forwarded-For`
+is read only with `TRUST_PROXY=true` (last entry) or `DEMO_ALLOW_SIMULATED_IP=true` (demo scripts, first entry).
+The protections apply to the HTTP login only: the service-layer tests and load tests call `AuthService` directly.
+
+Command-line tools (credentials from `DB_USER`/`DB_PASSWORD`, default database `addsdb`, `--db addsdb_test` for the test database):
+
+    .\scripts\adds-list-blocks.ps1
+    .\scripts\adds-unblock.ps1 --loopback          # your own computer (127.0.0.1 and ::1)
+    .\scripts\adds-unblock.ps1 --email someone@example.com
+    .\scripts\adds-unblock.ps1 --ip 203.0.113.7
+    .\scripts\adds-unblock.ps1 --all
+
+An unblock lifts the lock/block and restarts the counters of that email or address only; attempt history is never deleted.
 
 ## Tests
 
     mvn -q test
 
 The suite runs against a real PostgreSQL. Test classes refuse any database except `addsdb_test`; no mocks or H2
-are used for concurrency tests. Final run (1 Dec 2026, after Step 12): **116 tests, 0 failures, 0 errors, 4 skipped**.
+are used for concurrency tests. Latest run (17 Dec 2026, after the login protection): **142 tests, 0 failures, 0 errors, 4 skipped**.
 The 4 skipped are the opt-in load and repeat tests below.
 
 | Layer | What exists |
 |---|---|
-| Unit (pure rules) | BookingWindowTest (R10, 15), RefundCalculatorTest (R19, 14), FareCalculatorTest (12), BookingValidatorTest (18, incl. chosen-berth shape checks) |
-| Integration (real PostgreSQL) | RuleConfigTest (9), AuthServiceTest (9), SearchServiceTest (7), ReservationServiceTest (8), CancellationServiceTest (6), AdminServiceTest (2), SeatSelectionTest (6), R11, R13, R14, R15, R16, R20 |
+| Unit (pure rules) | LoginProtectionWebTest (5: client IP, error format, page codes), AuthFormRulesParityTest (5), BookingWindowTest (R10, 15), RefundCalculatorTest (R19, 14), FareCalculatorTest (12), BookingValidatorTest (18, incl. chosen-berth shape checks) |
+| Integration (real PostgreSQL) | LoginProtectionServiceTest (16), RuleConfigTest (9), AuthServiceTest (9), SearchServiceTest (7), ReservationServiceTest (8), CancellationServiceTest (6), AdminServiceTest (2), SeatSelectionTest (6), R11, R13, R14, R15, R16, R20 |
 | End-to-end | curl probes of every endpoint against the running app (evidence/phase5-8-*-probes-*.log, step12a/12b, step13 probes); headless Edge click-through of the berth-map flow (step12a-browser-clickthrough-*.log) and of register, pop-up and login (step13-browser-clickthrough-*.log) |
 | Load (opt-in) | LoadScenariosTest R12, R17, R18 and RepeatRunnerTest, through the service layer |
 
@@ -199,6 +236,7 @@ The Scenario 1 evidence is from the team's first laptop (Java 21.0.12.1).
 | R19 | Refund slabs and Tatkal no refund (pure) | exact values | 14 unit tests | RefundCalculatorTest | PASS |
 | R20 | Chosen-berth race: two users pick the same berth at the same instant, 20 rounds; plus 10 rounds of overlapping 2-berth sets | exactly one winner, other 409 SEAT_TAKEN with no partial hold, invariant 0 | 30 of 30 rounds; 4 winners paid; invariant 0 | r20-seat-race-20261201-163133.log | PASS |
 | Seats | Chosen berths: 400 for a berth of another quota/class/run or a bad shape, 409 + no partial hold when one berth of the set is taken, booked in passenger order | as stated | 6 integration tests + 5 unit tests | SeatSelectionTest, BookingValidatorTest | PASS |
+| Login | Lockout (5, correct password refused while locked, ends after expiry), IP rate limit, 30-min IP block after 10 failures, progressive delay, CAPTCHA (required after 3; wrong, expired, reused, other-IP refused), 24 h block on spraying / velocity (loopback exempt), manual block, blocked attempts not counted, unknown emails like real ones, admin-only unblock, registration limit | as stated | 16 integration tests; curl probes part 1: 53 PASS, part 2 (lockout with two CAPTCHAs read from the picture): 10 PASS | LoginProtectionServiceTest, loginprot-curl-probes-20261217-223228.log | PASS |
 | Repeat | R11, R12 (200 users), R13, R15, R16, 100 times each, reset before every iteration | 100 of 100 | 100 of 100 for each; invariant 0 in 100 of 100 iterations | repeat-runner-100-20261201-140842.log | PASS (**measured**) |
 | API | curl probes, success and error cases | statuses as expected | phase5: 27 OK, phase6: 19 OK, phase7: 16 OK, phase8: 26 OK, step12a seat selection: 22 OK, step12b wording (curl + headless Edge): 39 OK | phase5..8-*-probes-*.log, step12a-seat-selection-probes-20261201-163313.log, step12b-wording-probes-20261201-164403.log | PASS |
 
@@ -257,6 +295,11 @@ measurements, not benchmarks.
   (step12a-browser-clickthrough-*.log), as were register, the "Successfully registered" pop-up and login
   (step13-browser-clickthrough-*.log). The full General and Tatkal flows including payment, and the register and
   login pages, were **not clicked through by a person**; the team should do one end-to-end click-through before a demo.
+- Login protection: the login page's CAPTCHA, countdown and messages were checked by curl (markup and every
+  status code) and by reading two CAPTCHA pictures, **not clicked through by a person**. Behind a reverse proxy set
+  `TRUST_PROXY=true`, otherwise every visitor would share the proxy's address. On one computer every browser tab is
+  127.0.0.1 / ::1, so your own lockouts, rate limits, delays and CAPTCHAs apply to you (only the automatic 24 h
+  blocklist skips loopback).
 - Fairness: exactly one winner per berth every time, but the winner is not predictable or fair. There is no
   waitlist (Phase 10 was optional and was not built).
 - Engine test aids: the 50 ms sleep in Scenario 1 widens the race window on purpose.

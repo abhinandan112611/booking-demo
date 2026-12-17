@@ -16,7 +16,7 @@ BEGIN
 END $$;
 
 -- Booking state only. No CASCADE: every referencing table is listed explicitly.
-TRUNCATE bookings, reservations, booking_drafts, idempotency_keys, tatkal_demo_override, sessions
+TRUNCATE payments, bookings, reservations, booking_drafts, idempotency_keys, tatkal_demo_override, sessions
   RESTART IDENTITY;
 
 -- Free every berth (no holds, nothing booked).
@@ -24,6 +24,7 @@ UPDATE slots SET status = 'AVAILABLE', held_by = NULL, held_until = NULL;
 
 -- PNRs start again from 1000000001 on the test database.
 ALTER SEQUENCE pnr_seq RESTART;
+ALTER SEQUENCE payment_txn_seq RESTART;
 
 -- Put the correctness guarantee back in case an index-off control run dropped it.
 CREATE UNIQUE INDEX IF NOT EXISTS one_confirmed_booking_per_slot

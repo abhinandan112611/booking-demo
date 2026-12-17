@@ -395,6 +395,146 @@ public class ReservationRepository {
         return out;
     }
 
+    // ------------------------------------------------------------------------------------- PAYMENTS (simulated)
+
+    /** One stored payment attempt. */
+    public record PaymentRow(String txnId, String method, String instrument, BigDecimal amount, String status,
+                             String failureCode, LocalDateTime createdAt) {
+    }
+
+    /** Header of a draft for the gateway page: train, journey, time left on the DB clock, OTP attempts. */
+    public record DraftSummary(String trainNo, String trainName, String fromCode, String fromName, String toCode,
+                               String toName, LocalDateTime expiresAt, long secondsLeft, int otpAttempts) {
+    }
+
+    /** Writes one payment attempt and returns it as stored (txn id from the sequence, time from the DB clock). */
+    public PaymentRow insertPayment(Connection c, UUID draftId, int userId, Integer reservationId, String method,
+                                    String instrument, BigDecimal amount, String status, String failureCode)
+            throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "INSERT INTO payments (txn_id, draft_id, user_id, reservation_id, method, instrument, amount, status, failure_code) "
+              + "VALUES ('ADP' || to_char(now(), 'YYMMDD') || lpad(nextval('payment_txn_seq')::text, 8, '0'), ?, ?, ?, ?, ?, ?, ?, ?) "
+              + "RETURNING txn_id, method, instrument, amount, status, failure_code, created_at")) {
+            ps.setObject(1, draftId);
+            ps.setInt(2, userId);
+            ps.setObject(3, reservationId, java.sql.Types.INTEGER);
+            ps.setString(4, method);
+            ps.setString(5, instrument);
+            ps.setBigDecimal(6, amount);
+            ps.setString(7, status);
+            ps.setString(8, failureCode);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return readPayment(rs);
+            }
+        }
+    }
+
+    public int failedPayments(Connection c, UUID draftId) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("SELECT count(*) FROM payments WHERE draft_id = ? AND status = 'FAILED'")) {
+            ps.setObject(1, draftId);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    /** Counts one wrong OTP on a PENDING draft. Empty if the draft is not PENDING (or not this user's). */
+    public Optional<Integer> addOtpAttempt(Connection c, UUID draftId, int userId) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "UPDATE booking_drafts SET otp_attempts = otp_attempts + 1 WHERE id = ? AND user_id = ? AND state = 'PENDING' "
+              + "RETURNING otp_attempts")) {
+            ps.setObject(1, draftId);
+            ps.setInt(2, userId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(rs.getInt(1)) : Optional.empty();
+            }
+        }
+    }
+
+    public List<PaymentRow> paymentsForDraft(Connection c, UUID draftId) throws SQLException {
+        List<PaymentRow> out = new ArrayList<>();
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT txn_id, method, instrument, amount, status, failure_code, created_at FROM payments "
+              + "WHERE draft_id = ? ORDER BY id")) {
+            ps.setObject(1, draftId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    out.add(readPayment(rs));
+                }
+            }
+        }
+        return out;
+    }
+
+    public Optional<PaymentRow> successfulPayment(Connection c, int reservationId) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT txn_id, method, instrument, amount, status, failure_code, created_at FROM payments "
+              + "WHERE reservation_id = ? AND status = 'SUCCESS'")) {
+            ps.setInt(1, reservationId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(readPayment(rs)) : Optional.empty();
+            }
+        }
+    }
+
+    public int reservationIdByPnr(Connection c, String pnr) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("SELECT id FROM reservations WHERE pnr = ?")) {
+            ps.setString(1, pnr);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    public Optional<DraftSummary> draftSummary(Connection c, UUID draftId, int userId) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT t.train_no, t.name, fs.code, fs.name, ts.code, ts.name, d.expires_at, "
+              + "GREATEST(0, floor(extract(epoch FROM d.expires_at - localtimestamp)))::bigint, d.otp_attempts "
+              + "FROM booking_drafts d JOIN train_runs tr ON tr.id = d.run_id JOIN resources t ON t.id = tr.train_id "
+              + "JOIN stations fs ON fs.id = d.from_station_id JOIN stations ts ON ts.id = d.to_station_id "
+              + "WHERE d.id = ? AND d.user_id = ?")) {
+            ps.setObject(1, draftId);
+            ps.setInt(2, userId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return Optional.empty();
+                }
+                return Optional.of(new DraftSummary(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getString(5), rs.getString(6), rs.getObject(7, LocalDateTime.class), rs.getLong(8), rs.getInt(9)));
+            }
+        }
+    }
+
+    /** Locks the draft row (decline path) and returns its state. Empty if it does not exist. */
+    public Optional<String> lockDraftState(Connection c, UUID draftId) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement("SELECT state FROM booking_drafts WHERE id = ? FOR UPDATE")) {
+            ps.setObject(1, draftId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(rs.getString(1)) : Optional.empty();
+            }
+        }
+    }
+
+    /** PNR booked by a draft's successful payment, if any (gateway page reloaded after success). */
+    public Optional<String> pnrForDraft(Connection c, UUID draftId) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT r.pnr FROM payments p JOIN reservations r ON r.id = p.reservation_id "
+              + "WHERE p.draft_id = ? AND p.status = 'SUCCESS'")) {
+            ps.setObject(1, draftId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(rs.getString(1)) : Optional.empty();
+            }
+        }
+    }
+
+    private static PaymentRow readPayment(ResultSet rs) throws SQLException {
+        return new PaymentRow(rs.getString(1), rs.getString(2), rs.getString(3), rs.getBigDecimal(4), rs.getString(5),
+                rs.getString(6), rs.getObject(7, LocalDateTime.class));
+    }
+
     public List<PassengerRow> passengers(Connection c, int reservationId) throws SQLException {
         List<PassengerRow> out = new ArrayList<>();
         try (PreparedStatement ps = c.prepareStatement(

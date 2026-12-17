@@ -54,6 +54,8 @@
         ADDS.esc(x.coach) + ' / ' + x.berth + ' (' + ADDS.esc(ADDS.BERTH_NAMES[x.berthType] || x.berthType) + ')</td><td>' + pill(x.status) + '</td><td>' + ADDS.money(x.fareShare) +
         '</td><td>' + (x.refundAmount == null ? '-' : ADDS.money(x.refundAmount)) + '</td></tr>').join('') + '</table>' +
       '<p class="mt"><b>Total fare:</b> ' + ADDS.money(t.totalFare) + (Number(t.tatkalCharge) > 0 ? ' (includes Tatkal charge ' + ADDS.money(t.tatkalCharge) + ')' : '') + '</p>' +
+      (t.payment ? '<p class="hint">Paid ' + ADDS.money(t.payment.amount) + ' with ' + ADDS.esc(t.payment.instrument) + ' &middot; transaction <span style="font-family:monospace">' +
+        ADDS.esc(t.payment.txnId) + '</span> &middot; ' + ADDS.stamp(t.payment.at) + ' (simulated). Refunds go back to the same method.</p>' : '') +
       '<div class="row">' + (confirmed.length ? '<button class="btn btn-danger" type="button" id="start-cancel">Cancel ticket / passengers</button>' : '') +
       '<button class="btn btn-ghost" type="button" onclick="window.print()">Print</button></div></div></article>';
     const b = $('start-cancel');

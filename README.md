@@ -56,6 +56,28 @@ Needs JDK 21, Maven 3.9+, PostgreSQL 17, Git. Commands are for Windows PowerShel
 
 `sql\adds_reset_test.sql` clears booking state but refuses to run on any database other than `addsdb_test`.
 
+### Run it on the cloud (Render + Neon)
+
+1. **Database (Neon, free).** Create a project and copy the **direct** connection details (host without
+   `-pooler`; a transaction pooler would drop the per-connection time zone and timeouts). From this folder, load
+   the schema and data once (same four scripts as step 3):
+
+        $env:PGPASSWORD = "<neon password>"
+        psql -w -v ON_ERROR_STOP=1 "host=<neon host> dbname=<neon db> user=<neon user> sslmode=require" -f sql\adds_schema.sql
+        (then sql\stations_seed.sql, sql\adds_generate.sql, sql\adds_gst_base.sql)
+
+2. **App (Render, free).** New Web Service from this GitHub repo, runtime **Docker** (the `Dockerfile` builds the
+   jar and runs it on the port Render gives in `PORT`). Health check path: `/api/health`. Environment variables:
+
+        ADDS_DB_URL = jdbc:postgresql://<neon host>/<neon db>?sslmode=require
+        DB_USER     = <neon user>
+        DB_PASSWORD = <neon password>
+        SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE = 10
+
+   Double booking is still prevented on the cloud: every app instance uses the same database, and the hold,
+   CONSUME and the partial unique index all run there. A free Render service sleeps when idle, so the first
+   page after a pause can take a minute. `adds_generate.sql` creates runs for 62 days from the day it is run.
+
 ## Demo accounts
 
 | Account | Password | Notes |
@@ -99,8 +121,26 @@ The guarantees carried over from the engine:
 
 What ADDS adds on top:
 
-- **Booking flow.** A hold creates a draft with a 300 s expiry. A simulated payment (SUCCESS, FAILURE or
-  TIMEOUT; Tatkal also needs the demo OTP `123456`) runs the confirm transaction, which:
+- **Booking flow.** A hold creates a draft with a 300 s expiry. The user pays on **ADDS Pay**, a simulated
+  payment gateway (`gateway.html`), with UPI, a card or net banking. Only published test values work, so no real
+  details are ever typed:
+
+  | Method | Test value | Simulated bank answer |
+  |---|---|---|
+  | UPI | `success@addspay` / `slow@addspay` | approved / approved after a few seconds (`adds.payment.slow-bank-ms`, default 4000) |
+  | UPI | `nofunds@addspay`, `declined@addspay`, `timeout@addspay` | insufficient balance, declined, no answer |
+  | Card | `4111 1111 1111 1111` / `4000 0000 0000 0077` | approved / approved slowly (cards always ask the OTP `123456`) |
+  | Card | `4000 0000 0000 9995`, `...0002`, `...0119` | insufficient balance, declined, no answer |
+  | Net banking | any of the 3 fictional banks | the mock bank page has Approve, Insufficient balance, Decline and Don't respond buttons |
+
+  A decline keeps the hold, so the user can try another method; the third failed attempt closes the draft
+  (FAILED). A bank timeout closes it as EXPIRED. Tatkal (every method) and cards need the demo OTP `123456`;
+  three wrong OTPs block the payment. Every attempt that reaches the simulated bank is a row in `payments`
+  (transaction id `ADP<yymmdd><8 digits>`, method, masked instrument, amount, status SUCCESS / FAILED / TIMEOUT /
+  REVERSED); a REVERSED row means the bank said yes but the booking was refused (for example the hold had
+  expired), so the simulated debit was given back. The ticket shows the payment. The older request shape
+  (`outcome` = SUCCESS, FAILURE or TIMEOUT) still works unchanged for the tests and scripts. An approved payment
+  runs the confirm transaction, which:
   1. re-checks the booking window with the database clock;
   2. locks the berths in order;
   3. locks the user row and recounts the monthly ticket limit;
@@ -128,7 +168,8 @@ What ADDS adds on top:
 | `GET /api/runs/{runId}/availability?class=&quota=` | One class on one run |
 | `GET /api/runs/{runId}/berths?class=&quota=` | Coach/berth map: coach, berth number, berth type, AVAILABLE or TAKEN (read-only view; the hold decides) |
 | `POST /api/reservations/hold` | Hold berths (Idempotency-Key). Without `seats`: auto-assign (berth preference first, SKIP LOCKED). With `seats: [{coach, berth}, ...]` (one per passenger, in passenger order): exactly those berths, held all-or-nothing through the engine HOLD; a berth not of this run/class/quota is 400 SEAT_INVALID, a berth taken meanwhile is 409 SEAT_TAKEN and nothing stays held |
-| `POST /api/reservations/{draftId}/pay` | Simulated payment and confirm (Idempotency-Key) |
+| `POST /api/reservations/{draftId}/pay` | Simulated payment and confirm (Idempotency-Key). Gateway body: `{method: UPI\|CARD\|NETBANKING, upiId \| cardNumber \| bank + bankAction, otp}`; a decline is 402 with `retryable` and `attemptsLeft`, a wrong OTP is 403 OTP_INVALID with `otpAttemptsLeft`. Legacy body: `{outcome, otp}` |
+| `GET /api/reservations/drafts/{draftId}` | A booking draft for the gateway page: fare, seconds left on the hold, attempts left, payment attempts so far, the test values (owner only) |
 | `GET /api/reservations`, `GET /api/pnr/{pnr}` | Booking history and PNR status (owner only) |
 | `GET /api/reservations/{pnr}/refund-preview?bookingIds=`, `POST /api/reservations/{pnr}/cancel` | Refund preview and full or partial cancel |
 | `GET /api/admin/summary`, `/reservations`, `/runs`, `POST /api/admin/open-tatkal`, `POST /api/admin/reset` | Demo profile only, `X-Admin-Token` header. Reset refuses unless the database is `addsdb_test`. Lists show user ids only, no names or emails. |
@@ -144,7 +185,8 @@ The 4 skipped are the opt-in load and repeat tests below.
 | Layer | What exists |
 |---|---|
 | Unit (pure rules) | BookingWindowTest (R10, 15), RefundCalculatorTest (R19, 14), FareCalculatorTest (12), BookingValidatorTest (18, incl. chosen-berth shape checks) |
-| Integration (real PostgreSQL) | RuleConfigTest (9), AuthServiceTest (9), SearchServiceTest (7), ReservationServiceTest (8), CancellationServiceTest (6), AdminServiceTest (2), SeatSelectionTest (6), R11, R13, R14, R15, R16, R20 |
+| Unit (simulated bank) | PaymentSimulatorTest (every test value, masking, real-looking values refused) |
+| Integration (real PostgreSQL) | RuleConfigTest (9), AuthServiceTest (9), SearchServiceTest (7), ReservationServiceTest (8), CancellationServiceTest (6), AdminServiceTest (2), SeatSelectionTest (6), R11, R13, R14, R15, R16, R20, R21 |
 | End-to-end | curl probes of every endpoint against the running app (evidence/phase5-8-*-probes-*.log, step12a/12b, step13 probes); headless Edge click-through of the berth-map flow (step12a-browser-clickthrough-*.log) and of register, pop-up and login (step13-browser-clickthrough-*.log) |
 | Load (opt-in) | LoadScenariosTest R12, R17, R18 and RepeatRunnerTest, through the service layer |
 
@@ -198,6 +240,7 @@ The Scenario 1 evidence is from the team's first laptop (Java 21.0.12.1).
 | R18 | Load test 100 / 1000 / 10000 | measured counts only | see next section | r18-load-*.log | invariant 0 and other 0 in all 5 runs |
 | R19 | Refund slabs and Tatkal no refund (pure) | exact values | 14 unit tests | RefundCalculatorTest | PASS |
 | R20 | Chosen-berth race: two users pick the same berth at the same instant, 20 rounds; plus 10 rounds of overlapping 2-berth sets | exactly one winner, other 409 SEAT_TAKEN with no partial hold, invariant 0 | 30 of 30 rounds; 4 winners paid; invariant 0 | r20-seat-race-20261201-163133.log | PASS |
+| R21 | ADDS Pay test gateway: decline then retry, 3 failed attempts, 3 wrong OTPs, bank timeout, net banking, slow bank, replayed decline, legacy outcomes | decline keeps the hold; limits close the draft with no booking; one payments row per attempt; SUCCESS row tied to the PNR | 8 of 8 in a cloud test run (PostgreSQL 16, 17 Dec 2026) | R21PaymentGatewayTest | PASS (still to be re-run on this laptop) |
 | Seats | Chosen berths: 400 for a berth of another quota/class/run or a bad shape, 409 + no partial hold when one berth of the set is taken, booked in passenger order | as stated | 6 integration tests + 5 unit tests | SeatSelectionTest, BookingValidatorTest | PASS |
 | Repeat | R11, R12 (200 users), R13, R15, R16, 100 times each, reset before every iteration | 100 of 100 | 100 of 100 for each; invariant 0 in 100 of 100 iterations | repeat-runner-100-20261201-140842.log | PASS (**measured**) |
 | API | curl probes, success and error cases | statuses as expected | phase5: 27 OK, phase6: 19 OK, phase7: 16 OK, phase8: 26 OK, step12a seat selection: 22 OK, step12b wording (curl + headless Edge): 39 OK | phase5..8-*-probes-*.log, step12a-seat-selection-probes-20261201-163313.log, step12b-wording-probes-20261201-164403.log | PASS |
@@ -239,7 +282,7 @@ measurements, not benchmarks.
 | Fares | Synthetic | Demo formula in `config_rules`, not an official fare |
 | Users (demo1-5, 10,000 load users) | Synthetic | `.invalid` email domain |
 | Booking rules (window, limits, refund slabs, Tatkal charges) | Demo configuration | `config_rules`; 38 of 54 marked `needs_verify` |
-| Payment, Aadhaar, OTP | Simulated | No money moves, no Aadhaar data, OTP is always 123456 |
+| Payment, Aadhaar, OTP | Simulated | No money moves, no Aadhaar data, OTP is always 123456. ADDS Pay accepts only published test UPI IDs and card numbers; only the last 4 digits of a test card are stored. The 3 banks are fictional. |
 
 ## Disclosures and limitations
 

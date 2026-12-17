@@ -72,11 +72,12 @@ final class TestDb {
             c.setAutoCommit(false);
             try {
                 st.execute("SET LOCAL statement_timeout = '60s'");
-                st.execute("TRUNCATE bookings, reservations, booking_drafts, idempotency_keys, tatkal_demo_override, "
+                st.execute("TRUNCATE payments, bookings, reservations, booking_drafts, idempotency_keys, tatkal_demo_override, "
                         + "sessions RESTART IDENTITY");
                 st.execute("UPDATE slots SET status = 'AVAILABLE', held_by = NULL, held_until = NULL "
                         + "WHERE status <> 'AVAILABLE' OR held_by IS NOT NULL OR held_until IS NOT NULL");
                 st.execute("ALTER SEQUENCE pnr_seq RESTART");
+                st.execute("ALTER SEQUENCE payment_txn_seq RESTART");
                 st.execute("CREATE UNIQUE INDEX IF NOT EXISTS one_confirmed_booking_per_slot "
                         + "ON bookings (slot_id) WHERE status = 'CONFIRMED'");
                 c.commit();

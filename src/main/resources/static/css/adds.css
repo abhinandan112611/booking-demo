@@ -107,7 +107,8 @@ label.f { display: block; font-size: .85rem; color: var(--muted); margin-bottom:
 .step .n { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; margin: 0 auto 6px; background: #cfd5dc; color: #fff; font-weight: 700; }
 .step.on .n { background: var(--accent); color: var(--accent-ink); }
 .step.on { color: var(--ink); font-weight: 600; }
-.book-grid { display: grid; grid-template-columns: 1fr 320px; gap: 20px; align-items: start; }
+.book-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+.book-grid > * { min-width: 0; }
 .pax { display: grid; grid-template-columns: 2fr .7fr 1fr 1.2fr auto; gap: 8px; margin-bottom: 8px; }
 .fare-sum .line { display: flex; justify-content: space-between; padding: 10px 18px; border-bottom: 1px solid var(--line); }
 .fare-sum .total { background: var(--brand); color: #fff; font-weight: 800; font-size: 1.15rem; }
@@ -122,9 +123,9 @@ table.t th { background: #f0f3f6; font-weight: 700; }
 .watermark { color: var(--bad); font-weight: 800; letter-spacing: .05em; }
 
 /* Coach/berth map (Step 12a) */
-.seatpick { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
+.seatpick { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; min-width: 0; }
 .seatpick legend { padding: 0 6px; }
-.berth-map { display: grid; gap: 6px; margin-top: 10px; }
+.berth-map { margin-top: 10px; overflow-x: auto; max-width: 100%; padding-bottom: 8px; }
 .berth { border: 1px solid var(--line); border-radius: 6px; padding: 4px 0; font-weight: 700; font-size: .9rem; cursor: pointer; line-height: 1.1; text-align: center; }
 .berth small { display: block; font-weight: 400; font-size: .7rem; }
 .berth.free { background: #e3f4ea; border-color: #a9dbbc; color: #0f4d2a; }
@@ -133,6 +134,21 @@ table.t th { background: #f0f3f6; font-weight: 700; }
 .berth:focus-visible { outline: 3px solid var(--brand-2); outline-offset: 1px; }
 .legend { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
 .legend .berth { display: inline-block; width: 18px; height: 14px; padding: 0; cursor: default; }
+.berth.other { background: transparent; border: 1px dashed var(--line); color: #b3bac2; cursor: default; font-weight: 400; }
+.legend .berth.other { border-style: dashed; }
+
+/* Coach drawn like a real coach: bays left to right, facing benches on top, aisle, side berths below */
+.coach { display: inline-flex; align-items: stretch; border: 2px solid #9aa5b1; border-radius: 22px; background: #fff; padding: 12px; }
+.coach-end { width: 46px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: .7rem; color: var(--muted); border: 1px dashed var(--line); border-radius: 10px; margin: 0 6px; }
+.bay { display: flex; flex-direction: column; gap: 10px; padding: 0 12px; border-right: 1px dashed var(--line); }
+.bay:nth-last-child(2) { border-right: 0; }
+.bay-t { font-size: .7rem; color: var(--muted); text-align: center; }
+.bay-main { display: flex; gap: 12px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
+.bay-side { display: flex; gap: 6px; justify-content: center; min-height: 38px; }
+.seat-col { display: flex; flex-direction: column; gap: 6px; }
+.aisle { height: 24px; display: flex; align-items: center; justify-content: center; font-size: .7rem; color: #a0a8b1; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); }
+.coach .berth { width: 62px; height: 38px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.coach .berth.none { visibility: hidden; }
 
 /* Modal */
 .modal-back { position: fixed; inset: 0; background: rgba(15, 25, 35, .55); display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px; }

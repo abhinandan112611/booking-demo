@@ -35,7 +35,7 @@
               <div class="row"><label class="f" for="coach">Coach</label><select class="in" id="coach" style="max-width:140px"></select>
                 <button class="btn btn-ghost btn-sm" type="button" id="map-refresh">Refresh map</button>
                 <span class="hint" id="map-count"></span></div>
-              <div class="legend hint"><span class="berth free">&nbsp;</span> Available <span class="berth taken">&nbsp;</span> Taken <span class="berth picked">&nbsp;</span> Your pick</div>
+              <div class="legend hint"><span class="berth free">&nbsp;</span> Available <span class="berth taken">&nbsp;</span> Taken <span class="berth picked">&nbsp;</span> Your pick <span class="berth other">&nbsp;</span> Other quota <span>&middot; Scroll sideways to see the whole coach.</span></div>
               <div id="map" class="berth-map" role="group" aria-label="Berths in this coach"></div>
               <div id="picked" class="mt"></div>
             </div>
@@ -57,25 +57,16 @@
 
       <!-- Step 3 -->
       <form id="s3" class="card mt hidden" autocomplete="off">
-        <div class="card-h"><b>Payment Mode</b></div>
+        <div class="card-h"><b>Payment</b><span class="hint">ADDS Pay (test gateway)</span></div>
         <div class="card-b">
           <p class="notice" id="pay-notice">Simulated. Do not enter real card, bank, Aadhaar or phone details.</p>
-          <p class="hint">Choose the outcome of the payment.</p>
-          <label class="chk row"><input type="radio" name="outcome" value="SUCCESS" checked> <b>Simulate success</b></label>
-          <label class="chk row mt"><input type="radio" name="outcome" value="FAILURE"> <b>Simulate failure</b> <span class="hint">(berths are released)</span></label>
-          <label class="chk row mt"><input type="radio" name="outcome" value="TIMEOUT"> <b>Simulate timeout</b> <span class="hint">(berths are released)</span></label>
-          <div id="otp-box" class="mt hidden">
-            <p class="notice" id="otp-notice">Simulated. Do not enter real card, bank, Aadhaar or phone details.</p>
-            <label class="f mt" for="otp">OTP (enter 123456)</label>
-            <input class="in" id="otp" inputmode="numeric" maxlength="6" style="max-width:200px">
-          </div>
+          <p>You will be taken to <b>ADDS Pay</b>, a simulated payment gateway, to pay with UPI, a card or net banking.
+            Your berths stay held while you pay. If a payment is declined you can try another method.</p>
           <div id="s3-msg" class="mt"></div>
-          <div class="row mt"><button class="btn btn-primary" type="submit" id="go3">Pay</button></div>
+          <div class="row mt"><button class="btn btn-primary" type="submit" id="go3">Proceed to pay</button></div>
         </div>
       </form>
 
-      <!-- Result -->
-      <section id="done" class="card mt hidden"></section>
     </div>
     <aside class="card fare-sum" aria-label="Fare summary">
       <div class="card-h"><b>Fare Summary</b></div>
@@ -93,7 +84,6 @@
   const MAX = ctx.quota === 'TATKAL' ? 4 : 6;
   let train = null, offer = null, hold = null, timerId = null;
   let holdKey = ADDS.key();
-  let payKey = ADDS.key();
 
   if (!user && !(await ADDS.requireLogin())) { ADDS.showError($('msg'), 'Please log in to book.'); return; }
 
@@ -145,7 +135,21 @@
   }
 
   /* Coach/berth map (read-only view; picking reserves nothing until Continue holds the berths). */
-  const BAY = { SL: 8, '3A': 8, '3E': 8, '2A': 6, '1A': 4, CC: 5, '2S': 6 };
+  /* Coach layout per class. Berths in one bay/row/cabin repeat in the same order as sql/adds_generate.sql:
+     SL/3A/3E LB,MB,UB,LB,MB,UB,SL,SU · 2A LB,UB,LB,UB,SL,SU · 1A LB,UB,LB,UB · CC WS,MS,AS,AS,WS · 2S WS,MS,AS,AS,MS,WS.
+     "main" = the facing benches (or the seats on one side of the aisle), "side" = across the aisle.
+     Each inner list is one column, drawn top to bottom; the numbers are positions inside the bay (0-based). */
+  const SLEEPER8 = { size: 8, unit: 'Bay', main: [[2, 1, 0], [5, 4, 3]], side: [[6], [7]] };
+  const LAYOUT = {
+    SL: SLEEPER8, '3A': SLEEPER8, '3E': SLEEPER8,
+    '2A': { size: 6, unit: 'Bay', main: [[1, 0], [3, 2]], side: [[4], [5]] },
+    '1A': { size: 4, unit: 'Cabin', main: [[1, 0], [3, 2]], side: [] },
+    CC: { size: 5, unit: 'Row', main: [[0, 1, 2]], side: [[3, 4]] },
+    '2S': { size: 6, unit: 'Row', main: [[0, 1, 2]], side: [[3, 4, 5]] }
+  };
+  /* Berths per coach (sql/adds_generate.sql). The map API only returns the berths of the chosen quota,
+     so this lets the other quota's berths show as greyed places and the coach is drawn whole. */
+  const COACH_SIZE = { SL: 72, '3A': 64, '3E': 80, '2A': 48, '1A': 24, CC: 78, '2S': 108 };
   let berthMap = null, picked = [];
   const mapMode = () => $('s1').querySelector('[name=pick]:checked').value === 'map';
   async function loadMap() {
@@ -167,8 +171,13 @@
     const n = $('pax').children.length;
     const coach = berthMap.coaches.find(c => c.coach === $('coach').value) || berthMap.coaches[0];
     if (!coach) { $('map').innerHTML = '<p class="hint">No berths in this class and quota.</p>'; return; }
-    $('map').style.gridTemplateColumns = 'repeat(' + (BAY[ctx.cls] || 8) + ', minmax(44px, 1fr))';
-    $('map').innerHTML = coach.berths.map(b => {
+    const L = LAYOUT[ctx.cls] || SLEEPER8;
+    const byNo = new Map(coach.berths.map(b => [b.berth, b]));
+    const total = Math.max(COACH_SIZE[ctx.cls] || 0, ...coach.berths.map(b => b.berth));
+    function seat(no) {
+      if (no > total) return '<span class="berth none" aria-hidden="true"></span>';
+      const b = byNo.get(no);
+      if (!b) return '<span class="berth other" title="Berth ' + no + ' belongs to the other quota">' + no + '<small>&nbsp;</small></span>';
       const isPicked = picked.some(p => p.coach === coach.coach && p.berth === b.berth);
       const cls = isPicked ? 'picked' : (b.status === 'AVAILABLE' ? 'free' : 'taken');
       const label = 'Coach ' + coach.coach + ' berth ' + b.berth + ' ' + (ADDS.BERTH_NAMES[b.type] || b.type) + ', ' +
@@ -176,7 +185,16 @@
       return '<button type="button" class="berth ' + cls + '" data-b="' + b.berth + '" data-t="' + ADDS.esc(b.type) + '"' +
         (b.status !== 'AVAILABLE' ? ' disabled' : '') + ' aria-pressed="' + isPicked + '" aria-label="' + ADDS.esc(label) + '">' +
         b.berth + '<small>' + ADDS.esc(b.type) + '</small></button>';
-    }).join('');
+    }
+    const cols = (list, base) => list.map(col => '<div class="seat-col">' + col.map(pos => seat(base + pos + 1)).join('') + '</div>').join('');
+    let html = '<div class="coach" data-class="' + ADDS.esc(ctx.cls) + '"><div class="coach-end">Door<br>WC</div>';
+    for (let k = 0, base = 0; base < total; k++, base += L.size) {
+      html += '<div class="bay"><div class="bay-t">' + L.unit + ' ' + (k + 1) + '</div>' +
+        '<div class="bay-main">' + cols(L.main, base) + '</div>' +
+        '<div class="aisle">aisle</div>' +
+        '<div class="bay-side">' + cols(L.side, base) + '</div></div>';
+    }
+    $('map').innerHTML = html + '<div class="coach-end">Door<br>WC</div></div>';
     $('map-count').textContent = 'Picked ' + picked.length + ' of ' + n;
     const names = [...$('pax').children].map((row, i) => row.querySelector('[name=name]').value.trim() || 'Passenger ' + (i + 1));
     $('picked').innerHTML = picked.length ? '<table class="t"><tr><th>Passenger</th><th>Coach</th><th>Berth</th><th>Type</th></tr>' +
@@ -272,34 +290,14 @@
     $('st3').classList.add('on');
     $('s3').classList.remove('hidden');
     $('go2').disabled = true;
-    if (hold.otpRequired) $('otp-box').classList.remove('hidden');
+    $('go3').textContent = 'Proceed to pay ' + ADDS.money(hold.fare.total);
     $('s3').scrollIntoView({ behavior: 'smooth' });
   });
-  $('s3').addEventListener('change', () => { payKey = ADDS.key(); });   // a different choice is a different request
-
-  $('s3').addEventListener('submit', async e => {
+  // Payment happens on the gateway page; it comes back to My Bookings (success) or to this search (no booking).
+  $('s3').addEventListener('submit', e => {
     e.preventDefault();
-    const outcome = $('s3').querySelector('[name=outcome]:checked').value;
-    const body = { outcome };
-    if (hold.otpRequired) body.otp = $('otp').value.trim();
     $('go3').disabled = true;
-    $('s3-msg').innerHTML = '<p class="hint">Processing payment...</p>';
-    const res = await ADDS.api('POST', '/api/reservations/' + encodeURIComponent(hold.draftId) + '/pay', body, { 'Idempotency-Key': payKey });
-    if (res.status === 403 && res.data.error === 'OTP_INVALID') { $('go3').disabled = false; payKey = ADDS.key(); ADDS.showError($('s3-msg'), res); return; }
-    if (!res.ok && res.status !== 409) { $('go3').disabled = false; ADDS.showError($('s3-msg'), res); return; }
-    clearInterval(timerId);
-    $('s3').querySelectorAll('input, button').forEach(x => { x.disabled = true; });
-    $('s3-msg').innerHTML = '';
-    const ok = res.ok && res.data.pnr;
-    $('done').classList.remove('hidden');
-    $('done').innerHTML = ok
-      ? '<div class="card-h"><b>Booking confirmed</b></div><div class="card-b">' +
-        '<div class="okbox">PNR <b>' + ADDS.esc(res.data.pnr) + '</b> &middot; ' + res.data.passengers + ' passenger(s) &middot; total ' + ADDS.money(res.data.totalFare) + '</div>' +
-        '<div class="row mt"><a class="btn btn-primary" href="/bookings.html?pnr=' + encodeURIComponent(res.data.pnr) + '">View ticket</a>' +
-        '<a class="btn btn-ghost" href="/index.html">Book another</a></div></div>'
-      : '<div class="card-h"><b>No booking was made</b></div><div class="card-b"><div class="err">' + ADDS.esc(ADDS.errText(res)) + '</div>' +
-        '<p class="hint">Your berths were released. No money moved.</p><a class="btn btn-ghost" href="' + $('back1').href + '">Search again</a></div>';
-    $('done').scrollIntoView({ behavior: 'smooth' });
+    location.href = '/gateway.html?' + new URLSearchParams({ draft: hold.draftId, back: $('back1').getAttribute('href') });
   });
 })();
 </script>

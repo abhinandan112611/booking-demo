@@ -205,6 +205,30 @@ DO $$ BEGIN
   END IF;
 END $$;
 
+-- ===== Simulated payments (test gateway) =====
+-- One row per payment attempt that reached the simulated bank: SUCCESS (booking made), FAILED (declined,
+-- the user may retry with another method), TIMEOUT (bank did not answer, draft EXPIRED), REVERSED (bank
+-- said yes but the booking was refused, e.g. hold expired, so the simulated debit is reversed).
+-- No real card, UPI or bank data: the instrument is a masked test value.
+ALTER TABLE booking_drafts ADD COLUMN IF NOT EXISTS otp_attempts INT NOT NULL DEFAULT 0;
+CREATE SEQUENCE IF NOT EXISTS payment_txn_seq START WITH 1 MINVALUE 1 MAXVALUE 99999999;
+CREATE TABLE IF NOT EXISTS payments (
+  id             SERIAL PRIMARY KEY,
+  txn_id         VARCHAR(20)   NOT NULL UNIQUE,
+  draft_id       UUID          NOT NULL REFERENCES booking_drafts(id),
+  user_id        INT           NOT NULL REFERENCES users(id),
+  reservation_id INT           REFERENCES reservations(id),
+  method         VARCHAR(10)   NOT NULL CHECK (method IN ('UPI','CARD','NETBANKING','SIMULATED')),
+  instrument     VARCHAR(40)   NOT NULL,
+  amount         NUMERIC(10,2) NOT NULL CHECK (amount >= 0),
+  status         VARCHAR(10)   NOT NULL CHECK (status IN ('SUCCESS','FAILED','TIMEOUT','REVERSED')),
+  failure_code   VARCHAR(30),
+  created_at     TIMESTAMP     NOT NULL DEFAULT now(),
+  CONSTRAINT payments_success_has_reservation CHECK ((status = 'SUCCESS') = (reservation_id IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS payments_draft_idx ON payments (draft_id);
+CREATE INDEX IF NOT EXISTS payments_reservation_idx ON payments (reservation_id);
+
 -- Speeds up the allocation query (free berths of one run/class/quota in id order).
 CREATE INDEX IF NOT EXISTS slots_alloc_idx ON slots (run_id, class_code, quota, id) WHERE status = 'AVAILABLE';
 

@@ -8,6 +8,8 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Savepoint;
@@ -28,6 +30,11 @@ import org.springframework.stereotype.Service;
 
 /**
  * Hold, simulated payment + confirm, history and PNR lookup (Master Prompt 8.3 - 8.7, 8.10).
+ *
+ * <p>Payment has two request shapes. Legacy: {@code outcome} = SUCCESS, FAILURE or TIMEOUT (used by the tests
+ * and scripts; unchanged answers). Gateway: {@code method} = UPI, CARD or NETBANKING with a published test value
+ * ({@link PaymentSimulator}); a declined payment keeps the hold so the user can retry with another method,
+ * up to {@link #MAX_PAY_ATTEMPTS} attempts. Every attempt that reaches the simulated bank is a row in payments.
  *
  * <p>Concurrency rules kept from the engine: availability is decided only inside conditional UPDATEs
  * (allocation and CONSUME); the confirm transaction locks every held slot row through the ONE engine
@@ -56,8 +63,28 @@ public class ReservationService {
         }
     }
 
-    public record PayRequest(String outcome, String otp) {
+    /**
+     * Legacy shape: outcome (+ otp for Tatkal). Gateway shape: method + upiId / cardNumber / bank + bankAction
+     * (+ otp for cards and Tatkal). When method is given, outcome is ignored.
+     */
+    public record PayRequest(String outcome, String otp, String method, String upiId, String cardNumber, String bank,
+                             String bankAction) {
+
+        /** Legacy request (simulated outcome). */
+        public PayRequest(String outcome, String otp) {
+            this(outcome, otp, null, null, null, null, null);
+        }
     }
+
+    /** How the money was (simulated to be) paid, as stored in payments. */
+    private record PaymentInfo(String method, String instrument) {
+        static final PaymentInfo LEGACY = new PaymentInfo("SIMULATED", "Simulated outcome");
+    }
+
+    /** Payment attempts per booking draft before the draft is closed as FAILED (gateway shape). */
+    public static final int MAX_PAY_ATTEMPTS = 3;
+    /** Wrong OTPs per booking draft before the payment is blocked. */
+    public static final int MAX_OTP_ATTEMPTS = 3;
 
     /** HTTP status + JSON body. Identical for the first answer and every idempotent replay. */
     public record ApiResult(int status, JsonNode body) {
@@ -85,18 +112,26 @@ public class ReservationService {
             .build();
     private final int holdSeconds;
     private final int retryMax;
+    private final long slowBankMs;
+
+    public ReservationService(DataSource dataSource, RunRepository runs, ReservationRepository repo,
+                              RulesProvider rulesProvider, int holdSeconds, int retryMax) {
+        this(dataSource, runs, repo, rulesProvider, holdSeconds, retryMax, 0);
+    }
 
     @Autowired
     public ReservationService(DataSource dataSource, RunRepository runs, ReservationRepository repo,
                               RulesProvider rulesProvider,
                               @Value("${adds.hold.seconds:300}") int holdSeconds,
-                              @Value("${adds.retry.max:3}") int retryMax) {
+                              @Value("${adds.retry.max:3}") int retryMax,
+                              @Value("${adds.payment.slow-bank-ms:4000}") long slowBankMs) {
         this.dataSource = dataSource;
         this.runs = runs;
         this.repo = repo;
         this.rulesProvider = rulesProvider;
         this.holdSeconds = holdSeconds;
         this.retryMax = retryMax;
+        this.slowBankMs = slowBankMs;
     }
 
     public int holdSeconds() {
@@ -321,6 +356,9 @@ public class ReservationService {
     public ApiResult pay(CurrentUser user, String draftIdText, String idemKey, PayRequest req) throws SQLException {
         requireKey(idemKey);
         UUID draftId = parseUuid(draftIdText);
+        if (req != null && req.method() != null && !req.method().isBlank()) {
+            return payThroughGateway(user, draftId, idemKey, req);
+        }
         String outcome = req == null || req.outcome() == null ? "" : req.outcome();
         if (!outcome.equals("SUCCESS") && !outcome.equals("FAILURE") && !outcome.equals("TIMEOUT")) {
             throw ApiException.badRequest("OUTCOME_INVALID", "outcome must be SUCCESS, FAILURE or TIMEOUT (simulated).");
@@ -330,15 +368,82 @@ public class ReservationService {
             ReservationRepository.Draft draft = repo.findDraft(c, draftId, user.id())
                     .orElseThrow(() -> ApiException.notFound("Booking draft"));
             if (!outcome.equals("SUCCESS")) {
-                return failPayment(c, user, draft, idemKey, endpoint, outcome);
+                boolean timeout = outcome.equals("TIMEOUT");
+                return closeWithFailure(c, user, draft, idemKey, endpoint, PaymentInfo.LEGACY,
+                        timeout ? "BANK_TIMEOUT" : "BANK_DECLINED", timeout, true);
             }
-            if (Quota.TATKAL.name().equals(draft.quota()) && !DEMO_OTP.equals(req.otp())) {
-                throw ApiException.forbidden("OTP_INVALID", "Wrong OTP. This demo uses the fixed OTP shown on screen.");
+            if (Quota.TATKAL.name().equals(draft.quota()) && otpLimitReached(c, user, draft, req.otp())) {
+                return closeWithFailure(c, user, draft, idemKey, endpoint, PaymentInfo.LEGACY, "OTP_ATTEMPTS_EXCEEDED",
+                        false, false);
             }
         }
+        return confirmWithRetry(user, draftId, idemKey, endpoint, PaymentInfo.LEGACY);
+    }
+
+    /** Gateway shape: the simulated bank decides from the test value (or the mock bank page button). */
+    private ApiResult payThroughGateway(CurrentUser user, UUID draftId, String idemKey, PayRequest req) throws SQLException {
+        PaymentSimulator.Decision d = PaymentSimulator.decide(req.method(), req.upiId(), req.cardNumber(), req.bank(),
+                req.bankAction());
+        PaymentInfo info = new PaymentInfo(d.method().name(), d.instrument());
+        String endpoint = "pay:" + draftId;
+        try (Connection c = dataSource.getConnection()) {
+            ReservationRepository.Draft draft = repo.findDraft(c, draftId, user.id())
+                    .orElseThrow(() -> ApiException.notFound("Booking draft"));
+            boolean otpNeeded = d.otpRequired() || Quota.TATKAL.name().equals(draft.quota());
+            if (otpNeeded && otpLimitReached(c, user, draft, req.otp())) {
+                return closeWithFailure(c, user, draft, idemKey, endpoint, info, "OTP_ATTEMPTS_EXCEEDED", false, false);
+            }
+        }
+        if (d.slow() && slowBankMs > 0) {
+            try {
+                Thread.sleep(slowBankMs);          // the bank "thinks"; no connection or lock is held meanwhile
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                throw ApiException.busy();
+            }
+        }
+        if (d.result() == PaymentSimulator.Result.SUCCESS) {
+            return confirmWithRetry(user, draftId, idemKey, endpoint, info);
+        }
+        try (Connection c = dataSource.getConnection()) {
+            ReservationRepository.Draft draft = repo.findDraft(c, draftId, user.id())
+                    .orElseThrow(() -> ApiException.notFound("Booking draft"));
+            return closeWithFailure(c, user, draft, idemKey, endpoint, info, d.failureCode(),
+                    d.result() == PaymentSimulator.Result.TIMEOUT, false);
+        }
+    }
+
+    /**
+     * OTP check. Correct OTP: false. Wrong OTP: counts it on the draft and throws 403 OTP_INVALID while attempts
+     * remain; returns true when this was the last allowed attempt (the caller then blocks the payment).
+     * An empty OTP is not counted.
+     */
+    private boolean otpLimitReached(Connection c, CurrentUser user, ReservationRepository.Draft draft, String otp)
+            throws SQLException {
+        if (DEMO_OTP.equals(otp)) {
+            return false;
+        }
+        if (otp == null || otp.isBlank()) {
+            throw ApiException.forbidden("OTP_INVALID", "Enter the OTP. This demo uses the fixed OTP shown on screen.");
+        }
+        Optional<Integer> used = repo.addOtpAttempt(c, draft.id(), user.id());
+        if (used.isEmpty()) {
+            throw ApiException.conflict("ALREADY_PROCESSED", "This booking draft is already " + repo.draftState(c, draft.id()) + ".");
+        }
+        int left = MAX_OTP_ATTEMPTS - used.get();
+        if (left <= 0) {
+            log.info("event=OTP_LIMIT user_id={} draft={}", user.id(), draft.id());
+            return true;
+        }
+        throw new ApiException(403, "OTP_INVALID", "Wrong OTP. This demo uses the fixed OTP shown on screen. "
+                + left + " attempt(s) left.", Map.of("otpAttemptsLeft", left));
+    }
+
+    private ApiResult confirmWithRetry(CurrentUser user, UUID draftId, String idemKey, String endpoint, PaymentInfo info)
+            throws SQLException {
         for (int attempt = 1; ; attempt++) {
             try (Connection c = dataSource.getConnection()) {
-                return confirm(c, user, draftId, idemKey, endpoint);
+                return confirm(c, user, draftId, idemKey, endpoint, info);
             } catch (RetryException e) {
                 log.warn("event=CONFIRM_RETRY attempt={} sqlstate={} draft={}", attempt, e.sqlState, draftId);
                 if (attempt >= retryMax) {
@@ -354,27 +459,59 @@ public class ReservationService {
         }
     }
 
-    /** Simulated failure or timeout: no booking; the held berths free themselves when the hold expires. */
-    private ApiResult failPayment(Connection c, CurrentUser user, ReservationRepository.Draft draft, String idemKey,
-                                  String endpoint, String outcome) throws SQLException {
-        String newState = outcome.equals("FAILURE") ? "FAILED" : "EXPIRED";
+    /**
+     * A payment that did not go through: one transaction that claims the key, records the attempt in payments
+     * and stores the answer. Legacy FAILURE/TIMEOUT, a gateway timeout, an OTP block or the last allowed attempt
+     * close the draft (FAILED or EXPIRED; the held berths free themselves when the hold expires). Any other
+     * gateway decline keeps the draft PENDING so the user can retry with another method while the hold lasts.
+     */
+    private ApiResult closeWithFailure(Connection c, CurrentUser user, ReservationRepository.Draft draft, String idemKey,
+                                       String endpoint, PaymentInfo info, String failureCode, boolean timeout,
+                                       boolean legacy) throws SQLException {
         c.setAutoCommit(false);
         try {
             if (!repo.claimKey(c, idemKey, user.id(), endpoint)) {
                 c.rollback();
                 return replay(c, idemKey, user.id(), endpoint);
             }
+            String state = repo.lockDraftState(c, draft.id()).orElseThrow();
             ApiResult result;
-            if (repo.finishDraft(c, draft.id(), newState)) {
-                Map<String, Object> b = new LinkedHashMap<>();
-                b.put("draftId", draft.id().toString());
-                b.put("state", newState);
-                b.put("message", "Simulated payment " + outcome.toLowerCase()
-                        + ". No booking was made. The held berths become free when the hold expires.");
-                result = new ApiResult(200, json.valueToTree(b));
-                log.info("event=PAYMENT_{} user_id={} draft={}", outcome, user.id(), draft.id());
+            if (!"PENDING".equals(state)) {
+                result = error(409, "ALREADY_PROCESSED", "This booking draft is already " + state + ".");
             } else {
-                result = error(409, "ALREADY_PROCESSED", "This booking draft is already " + repo.draftState(c, draft.id()) + ".");
+                int failedBefore = repo.failedPayments(c, draft.id());
+                boolean closes = legacy || timeout || "OTP_ATTEMPTS_EXCEEDED".equals(failureCode)
+                        || failedBefore + 1 >= MAX_PAY_ATTEMPTS;
+                String newState = timeout ? "EXPIRED" : "FAILED";
+                if (closes) {
+                    repo.finishDraft(c, draft.id(), newState);
+                }
+                ReservationRepository.PaymentRow p = repo.insertPayment(c, draft.id(), user.id(), null, info.method(),
+                        info.instrument(), draftTotal(draft), timeout ? "TIMEOUT" : "FAILED", failureCode);
+                log.info("event=PAYMENT_{} user_id={} draft={} code={} closes={}", p.status(), user.id(), draft.id(),
+                        failureCode, closes);
+                Map<String, Object> b = new LinkedHashMap<>();
+                if (legacy) {
+                    b.put("draftId", draft.id().toString());
+                    b.put("state", newState);
+                    b.put("message", "Simulated payment " + (timeout ? "timeout" : "failure")
+                            + ". No booking was made. The held berths become free when the hold expires.");
+                    b.put("payment", paymentMap(p));
+                    result = new ApiResult(200, json.valueToTree(b));
+                } else {
+                    String why = !timeout && !"OTP_ATTEMPTS_EXCEEDED".equals(failureCode) && closes
+                            ? PaymentSimulator.message("ATTEMPTS_EXCEEDED") : PaymentSimulator.message(failureCode);
+                    b.put("status", 402);
+                    b.put("error", failureCode);
+                    b.put("message", closes ? why + " No booking was made; the held berths are released when the hold ends."
+                            : PaymentSimulator.message(failureCode) + " You can try another payment method.");
+                    b.put("draftId", draft.id().toString());
+                    b.put("state", closes ? newState : "PENDING");
+                    b.put("retryable", !closes);
+                    b.put("attemptsLeft", closes ? 0 : MAX_PAY_ATTEMPTS - failedBefore - 1);
+                    b.put("payment", paymentMap(p));
+                    result = new ApiResult(402, json.valueToTree(b));
+                }
             }
             result = parseStored(repo.storeResponse(c, idemKey, user.id(), endpoint, write(result)));
             c.commit();
@@ -391,8 +528,8 @@ public class ReservationService {
     }
 
     /** ONE transaction (Master Prompt 8.6). Never reports CONFIRMED before commit returns. */
-    private ApiResult confirm(Connection c, CurrentUser user, UUID draftId, String idemKey, String endpoint)
-            throws SQLException, RetryException {
+    private ApiResult confirm(Connection c, CurrentUser user, UUID draftId, String idemKey, String endpoint,
+                              PaymentInfo info) throws SQLException, RetryException {
         long t0 = System.nanoTime();
         RuleConfig rules = rulesProvider.get();
         c.setAutoCommit(false);
@@ -404,7 +541,7 @@ public class ReservationService {
             log.info("event=TX_STARTED user_id={} draft={}", user.id(), draftId);
             ReservationRepository.Draft d = repo.findDraft(c, draftId, user.id()).orElseThrow();
             Savepoint work = c.setSavepoint("work");
-            ApiResult result = confirmWork(c, user, d, rules, work);
+            ApiResult result = recordConfirmPayment(c, user, d, info, confirmWork(c, user, d, rules, work));
             result = parseStored(repo.storeResponse(c, idemKey, user.id(), endpoint, write(result)));
             c.commit();
             log.info("event={} user_id={} draft={} status={} elapsed_ms={}",
@@ -419,6 +556,49 @@ public class ReservationService {
             throw e;
         } finally {
             c.setAutoCommit(true);
+        }
+    }
+
+    /**
+     * The simulated bank said yes. Booked: a SUCCESS payment tied to the reservation. Refused (hold expired,
+     * window closed, already paid...): a REVERSED payment, i.e. the simulated debit is given back at once.
+     * Same transaction as the confirm, so a rollback leaves no payment row behind.
+     */
+    private ApiResult recordConfirmPayment(Connection c, CurrentUser user, ReservationRepository.Draft d, PaymentInfo info,
+                                           ApiResult result) throws SQLException {
+        boolean booked = result.status() == 200;
+        Integer resId = booked ? repo.reservationIdByPnr(c, result.body().get("pnr").asText()) : null;
+        String code = booked ? null : result.body().path("error").asText(null);
+        ReservationRepository.PaymentRow p = repo.insertPayment(c, d.id(), user.id(), resId, info.method(), info.instrument(),
+                draftTotal(d), booked ? "SUCCESS" : "REVERSED", code);
+        ObjectNode body = result.body().deepCopy();
+        Map<String, Object> pm = paymentMap(p);
+        if (!booked) {
+            pm.put("note", "The bank approved, but the booking was refused, so the simulated debit was reversed.");
+        }
+        body.set("payment", json.valueToTree(pm));
+        return new ApiResult(result.status(), body);
+    }
+
+    private Map<String, Object> paymentMap(ReservationRepository.PaymentRow p) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("txnId", p.txnId());
+        m.put("method", p.method());
+        m.put("instrument", p.instrument());
+        m.put("amount", p.amount());
+        m.put("status", p.status());
+        if (p.failureCode() != null) {
+            m.put("failureCode", p.failureCode());
+        }
+        m.put("at", p.createdAt());
+        return m;
+    }
+
+    private BigDecimal draftTotal(ReservationRepository.Draft d) throws SQLException {
+        try {
+            return json.readTree(d.fareJson()).get("total").decimalValue();
+        } catch (JsonProcessingException e) {
+            throw new SQLException("draft JSON unreadable", "XX000", e);
         }
     }
 
@@ -509,6 +689,48 @@ public class ReservationService {
         }
     }
 
+    /** Booking draft for the payment gateway page: amount, time left, attempts left, attempts so far. */
+    public Map<String, Object> draft(CurrentUser user, String draftIdText) throws SQLException {
+        UUID id = parseUuid(draftIdText);
+        try (Connection c = dataSource.getConnection()) {
+            ReservationRepository.Draft d = repo.findDraft(c, id, user.id()).orElseThrow(() -> ApiException.notFound("Booking draft"));
+            ReservationRepository.DraftSummary s = repo.draftSummary(c, id, user.id()).orElseThrow();
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("draftId", d.id().toString());
+            m.put("state", d.state());
+            m.put("trainNo", s.trainNo());
+            m.put("trainName", s.trainName());
+            m.put("from", s.fromCode());
+            m.put("fromName", s.fromName());
+            m.put("to", s.toCode());
+            m.put("toName", s.toName());
+            m.put("classCode", d.classCode());
+            m.put("quota", d.quota());
+            m.put("passengers", d.slotIds().length);
+            try {
+                m.put("fare", json.readTree(d.fareJson()));
+            } catch (JsonProcessingException e) {
+                throw new SQLException("draft JSON unreadable", "XX000", e);
+            }
+            m.put("expiresAt", s.expiresAt());
+            m.put("secondsLeft", "PENDING".equals(d.state()) ? s.secondsLeft() : 0);
+            m.put("tatkalOtp", Quota.TATKAL.name().equals(d.quota()));
+            m.put("otpAttemptsLeft", Math.max(0, MAX_OTP_ATTEMPTS - s.otpAttempts()));
+            int failed = repo.failedPayments(c, id);
+            m.put("attemptsLeft", "PENDING".equals(d.state()) ? Math.max(0, MAX_PAY_ATTEMPTS - failed) : 0);
+            List<Map<String, Object>> ps = new ArrayList<>();
+            for (ReservationRepository.PaymentRow p : repo.paymentsForDraft(c, id)) {
+                ps.add(paymentMap(p));
+            }
+            m.put("payments", ps);
+            repo.pnrForDraft(c, id).ifPresent(pnr -> m.put("pnr", pnr));
+            m.put("testValues", PaymentSimulator.testValues());
+            m.put("banks", PaymentSimulator.BANKS);
+            m.put("notice", "Simulated payment. No money moves. Never enter real card, UPI or bank details.");
+            return m;
+        }
+    }
+
     public Map<String, Object> byPnr(CurrentUser user, String pnr) throws SQLException {
         if (pnr == null || !pnr.matches("^[0-9]{10}$")) {
             throw ApiException.badRequest("PNR_INVALID", "PNR is 10 digits.");
@@ -554,6 +776,7 @@ public class ReservationService {
             ps.add(pm);
         }
         m.put("passengers", ps);
+        repo.successfulPayment(c, r.id()).ifPresent(p -> m.put("payment", paymentMap(p)));
         m.put("notice", "DEMO - not a valid travel document");
         return m;
     }

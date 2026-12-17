@@ -1,0 +1,8 @@
+.git
+target
+out
+evidence
+docs
+data
+handoff
+*.log

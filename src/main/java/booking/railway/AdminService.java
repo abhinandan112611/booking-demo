@@ -64,7 +64,7 @@ public class AdminService {
             out.put("invariant", inv == 0 ? "PASS" : "FAIL");
             Map<String, Object> counts = new LinkedHashMap<>();
             for (String t : new String[] {"stations", "resources", "train_runs", "slots", "users", "reservations", "bookings",
-                                          "booking_drafts", "idempotency_keys", "config_rules"}) {
+                                          "booking_drafts", "payments", "idempotency_keys", "config_rules"}) {
                 counts.put(t, scalar(st, "SELECT count(*) FROM " + t));
             }
             out.put("counts", counts);
@@ -72,6 +72,7 @@ public class AdminService {
             out.put("slotsBooked", scalar(st, "SELECT count(*) FROM slots WHERE status = 'BOOKED'"));
             out.put("bookingsByStatus", groups(st, "SELECT status, count(*) FROM bookings GROUP BY status ORDER BY status"));
             out.put("reservationsByStatus", groups(st, "SELECT status, count(*) FROM reservations GROUP BY status ORDER BY status"));
+            out.put("paymentsByStatus", groups(st, "SELECT status, count(*) FROM payments GROUP BY status ORDER BY status"));
             out.put("draftsByState", groups(st, "SELECT state, count(*) FROM booking_drafts GROUP BY state ORDER BY state"));
             out.put("rulesNeedingVerification", scalar(st, "SELECT count(*) FROM config_rules WHERE needs_verify"));
             return out;
@@ -135,11 +136,12 @@ public class AdminService {
             c.setAutoCommit(false);
             try {
                 st.execute("SET LOCAL statement_timeout = '60s'");
-                st.execute("TRUNCATE bookings, reservations, booking_drafts, idempotency_keys, tatkal_demo_override, "
+                st.execute("TRUNCATE payments, bookings, reservations, booking_drafts, idempotency_keys, tatkal_demo_override, "
                         + "sessions RESTART IDENTITY");
                 st.execute("UPDATE slots SET status = 'AVAILABLE', held_by = NULL, held_until = NULL "
                         + "WHERE status <> 'AVAILABLE' OR held_by IS NOT NULL OR held_until IS NOT NULL");
                 st.execute("ALTER SEQUENCE pnr_seq RESTART");
+                st.execute("ALTER SEQUENCE payment_txn_seq RESTART");
                 c.commit();
             } catch (SQLException e) {
                 c.rollback();
@@ -151,7 +153,7 @@ public class AdminService {
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("database", db);
             out.put("reset", true);
-            out.put("note", "Bookings, drafts, keys, overrides and sessions cleared; all berths free.");
+            out.put("note", "Bookings, payments, drafts, keys, overrides and sessions cleared; all berths free.");
             return out;
         }
     }

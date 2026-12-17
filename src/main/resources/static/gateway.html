@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADDS Pay - Test payment gateway</title>
+<link rel="stylesheet" href="/css/adds.css">
+<style>
+  /* ADDS Pay: a simulated payment gateway. Its own look, so it feels like leaving the booking site. */
+  body { background: #eef1f5; }
+  .gw-top { background: #1f2a44; color: #fff; }
+  .gw-top .wrap { display: flex; align-items: center; gap: 16px; min-height: 56px; flex-wrap: wrap; }
+  .gw-brand { font-weight: 800; letter-spacing: .04em; font-size: 1.2rem; }
+  .gw-brand span { color: #8fd3c1; }
+  .gw-tag { font-size: .75rem; background: #e09f3e; color: #3b2600; padding: 2px 8px; border-radius: 999px; font-weight: 700; }
+  .gw-merchant { margin-left: auto; font-size: .9rem; opacity: .9; }
+  .gw-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; margin-top: 20px; align-items: start; }
+  .gw-grid > .card + .card { margin-top: 0; }
+  .gw-amount { font-size: 1.6rem; font-weight: 800; }
+  .gw-tabs { display: flex; border-bottom: 1px solid var(--line); }
+  .gw-tabs button { flex: 1; background: #f6f8fa; border: 0; border-right: 1px solid var(--line); padding: 12px 8px; font-weight: 700; cursor: pointer; color: var(--muted); }
+  .gw-tabs button:last-child { border-right: 0; }
+  .gw-tabs button[aria-selected="true"] { background: #fff; color: #1f2a44; box-shadow: inset 0 -3px 0 #1f2a44; }
+  .gw-pane { padding: 18px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { border: 1px dashed #9aa6b5; background: #fbfcfd; border-radius: 999px; padding: 4px 10px; font-size: .8rem; cursor: pointer; font-family: ui-monospace, Consolas, monospace; }
+  .chip small { font-family: var(--font); color: var(--muted); margin-left: 4px; }
+  .chip:hover, .chip:focus-visible { border-style: solid; border-color: #1f2a44; }
+  .step-box { padding: 22px 18px; text-align: center; }
+  .spinner { width: 46px; height: 46px; border-radius: 50%; border: 5px solid #d9dee5; border-top-color: #1f2a44; margin: 8px auto 14px; animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+  .big-ok, .big-bad { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; margin: 4px auto 12px; color: #fff; font-size: 1.8rem; font-weight: 800; }
+  .big-ok { background: var(--ok); }
+  .big-bad { background: var(--bad); }
+  .bank { border: 2px solid #5a3e85; border-radius: var(--radius); overflow: hidden; text-align: left; }
+  .bank-h { background: #5a3e85; color: #fff; padding: 10px 14px; font-weight: 700; display: flex; justify-content: space-between; }
+  .bank-b { padding: 14px; }
+  .bank-b .row { gap: 8px; }
+  .otp-in { max-width: 180px; letter-spacing: .4em; font-size: 1.2rem; text-align: center; }
+  .lines div { display: flex; justify-content: space-between; padding: 4px 0; }
+  .lines .tot { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; font-weight: 800; }
+  .attempts { font-size: .85rem; }
+  .attempts li { margin: 4px 0; }
+  .mono { font-family: ui-monospace, Consolas, monospace; }
+  @media (max-width: 900px) { .gw-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header class="gw-top"><div class="wrap">
+  <span class="gw-brand">ADDS <span>Pay</span></span>
+  <span class="gw-tag">TEST GATEWAY</span>
+  <span class="gw-merchant">Paying <b>ADDS Rail</b></span>
+</div></header>
+
+<main class="wrap">
+  <div id="msg" class="mt"></div>
+  <div class="gw-grid" id="grid" hidden>
+    <section class="card" aria-live="polite">
+      <div class="card-h">
+        <div><div class="hint">Amount to pay</div><div class="gw-amount" id="amount">-</div></div>
+        <div class="hint">Session ends in <span class="timer" id="timer">--:--</span></div>
+      </div>
+      <div class="card-b" style="padding-bottom:0">
+        <p class="notice">Simulated. No money moves. Do not enter real card, UPI, bank or phone details: only the test values below work.</p>
+      </div>
+
+      <!-- Choose a method -->
+      <div id="choose">
+        <div class="gw-tabs mt" role="tablist" aria-label="Payment method">
+          <button type="button" role="tab" id="tab-UPI" aria-controls="pane-UPI" aria-selected="true">UPI</button>
+          <button type="button" role="tab" id="tab-CARD" aria-controls="pane-CARD" aria-selected="false">Debit / Credit card</button>
+          <button type="button" role="tab" id="tab-NETBANKING" aria-controls="pane-NETBANKING" aria-selected="false">Net banking</button>
+        </div>
+        <div id="pay-err" class="gw-pane" hidden></div>
+
+        <form class="gw-pane" id="pane-UPI" role="tabpanel" aria-labelledby="tab-UPI" autocomplete="off" novalidate>
+          <label class="f" for="upi">UPI ID</label>
+          <input class="in" id="upi" placeholder="success@addspay" spellcheck="false" autocapitalize="off">
+          <div class="hint mt">Test UPI IDs (click to fill):</div>
+          <div class="chips" data-for="upi" data-method="UPI"></div>
+          <div class="row mt"><button class="btn btn-primary" type="submit">Pay <span class="amt"></span></button></div>
+        </form>
+
+        <form class="gw-pane" id="pane-CARD" role="tabpanel" aria-labelledby="tab-CARD" autocomplete="off" novalidate hidden>
+          <label class="f" for="card">Card number</label>
+          <input class="in mono" id="card" inputmode="numeric" maxlength="19" placeholder="4111 1111 1111 1111" style="max-width:280px">
+          <p class="hint">Expiry, CVV and name are not needed in this test gateway. Card payments ask for an OTP.</p>
+          <div class="hint">Test cards (click to fill):</div>
+          <div class="chips" data-for="card" data-method="CARD"></div>
+          <div class="row mt"><button class="btn btn-primary" type="submit">Pay <span class="amt"></span></button></div>
+        </form>
+
+        <form class="gw-pane" id="pane-NETBANKING" role="tabpanel" aria-labelledby="tab-NETBANKING" autocomplete="off" novalidate hidden>
+          <label class="f" for="bank">Bank</label>
+          <select class="in" id="bank" style="max-width:320px"></select>
+          <p class="hint">You will see the bank's (simulated) approval page. No login is needed.</p>
+          <div class="row mt"><button class="btn btn-primary" type="submit">Continue to bank</button></div>
+        </form>
+        <div class="gw-pane" style="padding-top:0"><a href="#" id="cancel" class="hint">Cancel payment and go back</a></div>
+      </div>
+
+      <!-- OTP -->
+      <form id="otp-step" class="step-box" hidden autocomplete="off" novalidate>
+        <h2 style="margin:0 0 6px">Enter OTP</h2>
+        <p class="hint" style="margin-top:0">A one-time password was "sent" to your registered mobile (simulated).<br>Use <b class="mono">123456</b>.</p>
+        <input class="in otp-in" id="otp" inputmode="numeric" maxlength="6" aria-label="OTP" autocomplete="one-time-code">
+        <div id="otp-msg" class="mt"></div>
+        <div class="row mt" style="justify-content:center"><button class="btn btn-primary" type="submit">Verify and pay</button>
+          <button class="btn btn-ghost" type="button" id="otp-back">Change method</button></div>
+      </form>
+
+      <!-- Mock bank page -->
+      <div id="bank-step" class="step-box" hidden>
+        <div class="bank">
+          <div class="bank-h"><span id="bank-name">Bank</span><span>Net banking (simulated)</span></div>
+          <div class="bank-b">
+            <p><b>ADDS Rail</b> requests <b id="bank-amt">-</b>. Approve this payment?</p>
+            <p class="hint">Pick how the bank should answer.</p>
+            <div class="row">
+              <button class="btn btn-primary" type="button" data-action="APPROVE">Approve</button>
+              <button class="btn btn-ghost" type="button" data-action="INSUFFICIENT">Insufficient balance</button>
+              <button class="btn btn-ghost" type="button" data-action="DECLINE">Decline</button>
+              <button class="btn btn-ghost" type="button" data-action="NO_RESPONSE">Don't respond (timeout)</button>
+            </div>
+          </div>
+        </div>
+        <button class="btn btn-ghost mt" type="button" id="bank-back">Back to payment methods</button>
+      </div>
+
+      <!-- Processing -->
+      <div id="busy" class="step-box" hidden>
+        <div class="spinner" aria-hidden="true"></div>
+        <b id="busy-t">Processing payment...</b>
+        <p class="hint" id="busy-s">Please do not close or refresh this page.</p>
+      </div>
+
+      <!-- Result -->
+      <div id="result" class="step-box" hidden></div>
+    </section>
+
+    <aside class="card">
+      <div class="card-h"><b>Order summary</b><span class="hint" id="ref"></span></div>
+      <div class="card-b">
+        <div id="summary"></div>
+        <div class="lines mt" id="lines"></div>
+        <div id="attempts" class="mt"></div>
+      </div>
+    </aside>
+  </div>
+</main>
+<footer class="site"><div class="wrap" id="foot"></div></footer>
+
+<script src="/js/adds.js"></script>
+<script>
+(async () => {
+  const $ = id => document.getElementById(id);
+  const p = ADDS.params();
+  const draftId = p.get('draft') || '';
+  const back = ADDS.safeNext(p.get('back')) || '/index.html';
+  $('foot').textContent = ADDS.FOOTER;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const VIEWS = ['choose', 'otp-step', 'bank-step', 'busy', 'result'];
+  const show = v => VIEWS.forEach(x => { $(x).hidden = x !== v; });
+
+  let draft = null, method = 'UPI', pending = null, key = ADDS.key(), timerId = null, finished = false;
+
+  await ADDS.refreshMe();
+  if (!ADDS.me) { ADDS.goLogin(); return; }
+
+  async function load() {
+    const r = await ADDS.api('GET', '/api/reservations/drafts/' + encodeURIComponent(draftId));
+    if (r.status === 401) { ADDS.goLogin(); return false; }
+    if (!r.ok) { ADDS.showError($('msg'), r); return false; }
+    draft = r.data;
+    return true;
+  }
+  if (!draftId || !(await load())) {
+    if (!draftId) ADDS.showError($('msg'), 'No booking to pay for. Start from a train search.');
+    $('msg').insertAdjacentHTML('beforeend', '<p class="mt"><a href="/index.html">Search trains</a></p>');
+    return;
+  }
+
+  /* ---------- summary ---------- */
+  const f = draft.fare;
+  $('grid').hidden = false;
+  $('amount').textContent = ADDS.money(f.total);
+  document.querySelectorAll('.amt').forEach(x => { x.textContent = ADDS.money(f.total); });
+  $('bank-amt').textContent = ADDS.money(f.total);
+  $('ref').textContent = 'Ref ' + draft.draftId.slice(0, 8).toUpperCase();
+  $('summary').innerHTML = '<b>' + ADDS.esc(draft.trainName) + ' (' + ADDS.esc(draft.trainNo) + ')</b><br>' +
+    ADDS.esc(draft.fromName) + ' (' + ADDS.esc(draft.from) + ') &rarr; ' + ADDS.esc(draft.toName) + ' (' + ADDS.esc(draft.to) + ')<br>' +
+    '<span class="hint">' + ADDS.esc(ADDS.CLASS_NAMES[draft.classCode] || draft.classCode) + ' &middot; ' + ADDS.esc(draft.quota) +
+    ' &middot; ' + draft.passengers + ' passenger(s)</span>';
+  const line = (k, v) => '<div><span>' + k + '</span><span>' + ADDS.money(v) + '</span></div>';
+  $('lines').innerHTML = line('Base fare', f.totalBase) + (Number(f.totalTatkalCharge) > 0 ? line('Tatkal charge', f.totalTatkalCharge) : '') +
+    line('GST', f.totalGst) + '<div class="tot"><span>Total</span><span>' + ADDS.money(f.total) + '</span></div>';
+
+  function renderAttempts() {
+    const list = draft.payments || [];
+    $('attempts').innerHTML = list.length ? '<b>Attempts</b><ul class="attempts">' + list.map(a =>
+      '<li><span class="pill ' + (a.status === 'SUCCESS' ? 'ok' : 'bad') + '">' + ADDS.esc(a.status) + '</span> ' +
+      ADDS.esc(a.instrument) + (a.failureCode ? ' <span class="hint">(' + ADDS.esc(a.failureCode) + ')</span>' : '') +
+      '<br><span class="hint mono">' + ADDS.esc(a.txnId) + '</span></li>').join('') + '</ul>' +
+      (draft.state === 'PENDING' ? '<p class="hint">' + draft.attemptsLeft + ' attempt(s) left for this booking.</p>' : '') : '';
+  }
+  renderAttempts();
+
+  /* ---------- test value chips and banks ---------- */
+  document.querySelectorAll('.chips').forEach(box => {
+    const input = $(box.dataset.for);
+    box.innerHTML = draft.testValues.filter(v => v.method === box.dataset.method).map(v =>
+      '<button type="button" class="chip" data-v="' + ADDS.esc(v.value) + '">' + ADDS.esc(v.value) + '<small>' + ADDS.esc(v.label) + '</small></button>').join('');
+    box.addEventListener('click', e => {
+      const b = e.target.closest('.chip');
+      if (b) { input.value = b.dataset.v; input.focus(); }
+    });
+  });
+  $('bank').innerHTML = Object.entries(draft.banks).map(([c, n]) => '<option value="' + ADDS.esc(c) + '">' + ADDS.esc(n) + '</option>').join('');
+  $('card').addEventListener('input', e => {
+    const d = e.target.value.replace(/\D/g, '').slice(0, 16);
+    e.target.value = d.replace(/(.{4})(?=.)/g, '$1 ');
+  });
+
+  /* ---------- tabs ---------- */
+  function setTab(m) {
+    method = m;
+    ['UPI', 'CARD', 'NETBANKING'].forEach(x => {
+      $('tab-' + x).setAttribute('aria-selected', String(x === m));
+      $('pane-' + x).hidden = x !== m;
+    });
+  }
+  ['UPI', 'CARD', 'NETBANKING'].forEach(x => $('tab-' + x).addEventListener('click', () => setTab(x)));
+
+  /* ---------- session timer (hold on the berths) ---------- */
+  const end = Date.now() + draft.secondsLeft * 1000;
+  function tick() {
+    const left = Math.max(0, Math.round((end - Date.now()) / 1000));
+    $('timer').textContent = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
+    if (left === 0 && !finished) {
+      clearInterval(timerId);
+      finish(false, 'Payment session expired', 'The berth hold ended before the payment was completed. No booking was made and no money moved.');
+    }
+  }
+
+  if (draft.state !== 'PENDING') {
+    if (draft.pnr) success({ pnr: draft.pnr, payment: (draft.payments || []).find(x => x.status === 'SUCCESS') });
+    else finish(false, 'This booking can no longer be paid', 'Its state is ' + draft.state + '. No booking was made.');
+    return;
+  }
+  tick();
+  timerId = setInterval(tick, 1000);
+
+  /* ---------- results ---------- */
+  function success(d) {
+    finished = true;
+    clearInterval(timerId);
+    const pay = d.payment || {};
+    show('result');
+    $('result').innerHTML = '<div class="big-ok" aria-hidden="true">&#10003;</div><h2 style="margin:0">Payment successful</h2>' +
+      '<p>' + ADDS.money(pay.amount || f.total) + (pay.instrument ? ' paid with ' + ADDS.esc(pay.instrument) : '') + '</p>' +
+      (pay.txnId ? '<p class="hint">Transaction ID <b class="mono">' + ADDS.esc(pay.txnId) + '</b></p>' : '') +
+      '<div class="okbox">Booking confirmed. PNR <b>' + ADDS.esc(d.pnr) + '</b></div>' +
+      '<p class="hint mt">Returning to ADDS in <span id="count">5</span> s... <a href="/bookings.html?pnr=' + encodeURIComponent(d.pnr) + '">Go now</a></p>';
+    let n = 5;
+    const t = setInterval(() => {
+      n -= 1;
+      if ($('count')) $('count').textContent = n;
+      if (n <= 0) { clearInterval(t); location.href = '/bookings.html?pnr=' + encodeURIComponent(d.pnr); }
+    }, 1000);
+  }
+  function finish(ok, title, text, extra) {
+    finished = true;
+    clearInterval(timerId);
+    show('result');
+    $('result').innerHTML = '<div class="big-bad" aria-hidden="true">!</div><h2 style="margin:0">' + ADDS.esc(title) + '</h2>' +
+      '<p>' + ADDS.esc(text) + '</p>' + (extra || '') +
+      '<div class="row mt" style="justify-content:center"><a class="btn btn-primary" href="' + ADDS.esc(back) + '">Back to ADDS</a></div>';
+  }
+  function payError(text) {
+    $('pay-err').hidden = false;
+    $('pay-err').innerHTML = '<div class="err">' + ADDS.esc(text) + '</div>';
+  }
+
+  /* ---------- paying ---------- */
+  function bodyFor() {
+    if (method === 'UPI') return { method, upiId: $('upi').value.trim() };
+    if (method === 'CARD') return { method, cardNumber: $('card').value.trim() };
+    return { method, bank: $('bank').value };
+  }
+  function needsOtp() { return method === 'CARD' || draft.tatkalOtp; }
+
+  async function send(body) {
+    show('busy');
+    $('busy-t').textContent = method === 'UPI' ? 'Waiting for approval in your UPI app...' : method === 'CARD' ? 'Authorising with your card issuer...' : 'Waiting for your bank...';
+    $('busy-s').textContent = method === 'UPI' ? 'Simulated: the request is approved or declined by the test UPI ID.' : 'Please do not close or refresh this page.';
+    const [res] = await Promise.all([
+      ADDS.api('POST', '/api/reservations/' + encodeURIComponent(draftId) + '/pay', body, { 'Idempotency-Key': key }),
+      sleep(1200 + Math.random() * 1400)   // a gateway is never instant
+    ]);
+    // Network failure or busy server: keep the key, so trying again cannot pay twice.
+    if (res.status === 0 || res.status === 503) { show('choose'); payError(ADDS.errText(res) + ' You can safely try again.'); return; }
+    key = ADDS.key();
+    if (res.status === 401) { ADDS.goLogin(); return; }
+    if (res.ok && res.data.pnr) { success(res.data); return; }
+    if (res.status === 403 && res.data.error === 'OTP_INVALID') {
+      show('otp-step');
+      $('otp').value = '';
+      $('otp').focus();
+      $('otp-msg').innerHTML = '<div class="err">' + ADDS.esc(res.data.message) + '</div>';
+      return;
+    }
+    if (res.data && res.data.payment) {           // the attempt is now on record
+      draft.payments = (draft.payments || []).concat([res.data.payment]);
+      if (typeof res.data.attemptsLeft === 'number') draft.attemptsLeft = res.data.attemptsLeft;
+      renderAttempts();
+    }
+    if (res.status === 402 && res.data.retryable) {
+      show('choose');
+      payError(res.data.message + ' (' + res.data.attemptsLeft + ' attempt(s) left)');
+      return;
+    }
+    if (res.status === 402) {
+      draft.state = res.data.state;
+      renderAttempts();
+      finish(false, res.data.error === 'BANK_TIMEOUT' ? 'The bank did not respond' : 'Payment failed', res.data.message);
+      return;
+    }
+    if (res.status === 409) {
+      const note = res.data.payment && res.data.payment.note ? '<p class="hint">' + ADDS.esc(res.data.payment.note) + '</p>' : '';
+      finish(false, 'Booking not made', ADDS.errText(res), note);
+      return;
+    }
+    show('choose');
+    payError(ADDS.errText(res));
+  }
+
+  ['UPI', 'CARD', 'NETBANKING'].forEach(m => $('pane-' + m).addEventListener('submit', e => {
+    e.preventDefault();
+    $('pay-err').hidden = true;
+    pending = bodyFor();
+    if (m === 'UPI' && !pending.upiId) { payError('Enter a test UPI ID, or click one of the examples.'); return; }
+    if (m === 'CARD' && pending.cardNumber.replace(/\D/g, '').length !== 16) { payError('Enter a 16-digit test card number, or click one of the examples.'); return; }
+    if (m === 'NETBANKING') {
+      $('bank-name').textContent = draft.banks[pending.bank];
+      show('bank-step');
+      return;
+    }
+    if (needsOtp()) { show('otp-step'); $('otp').value = ''; $('otp-msg').innerHTML = ''; $('otp').focus(); return; }
+    send(pending);
+  }));
+
+  $('bank-step').querySelectorAll('[data-action]').forEach(b => b.addEventListener('click', () => {
+    const body = Object.assign({}, pending, { bankAction: b.dataset.action });
+    if (needsOtp()) { pending = body; show('otp-step'); $('otp').value = ''; $('otp-msg').innerHTML = ''; $('otp').focus(); return; }
+    send(body);
+  }));
+  $('bank-back').addEventListener('click', () => show('choose'));
+  $('otp-back').addEventListener('click', () => show('choose'));
+  $('otp-step').addEventListener('submit', e => {
+    e.preventDefault();
+    const otp = $('otp').value.trim();
+    if (!/^\d{6}$/.test(otp)) { $('otp-msg').innerHTML = '<div class="err">Enter the 6-digit OTP.</div>'; return; }
+    send(Object.assign({}, pending, { otp }));
+  });
+  $('cancel').addEventListener('click', e => {
+    e.preventDefault();
+    if (confirm('Cancel this payment? No booking will be made; the held berths are released when the hold ends.')) location.href = back;
+  });
+})();
+</script>
+</body>
+</html>

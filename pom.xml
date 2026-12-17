@@ -71,6 +71,14 @@
         <configuration>
           <mainClass>booking.web.BookingApplication</mainClass>
         </configuration>
+        <executions>
+          <!-- mvn package builds a runnable jar (target/booking-demo-1.0.jar), used by the Dockerfile -->
+          <execution>
+            <goals>
+              <goal>repackage</goal>
+            </goals>
+          </execution>
+        </executions>
       </plugin>
     </plugins>
   </build>

@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Hold, simulated payment, history and PNR status (Master Prompt 9.4). No SQL, no business rules. */
+/** Hold, simulated payment (legacy outcome or test gateway), draft view, history and PNR status (Master Prompt 9.4). No SQL, no business rules. */
 @RestController
 public class ReservationController {
 
@@ -49,6 +49,13 @@ public class ReservationController {
         CurrentUser u = auth.requireUser(token);
         ReservationService.ApiResult r = reservations.pay(u, draftId, key, body);
         return ResponseEntity.status(r.status()).body(r.body());
+    }
+
+    /** Booking draft as the payment gateway page shows it (owner only). */
+    @GetMapping("/api/reservations/drafts/{draftId}")
+    public Map<String, Object> draft(@CookieValue(name = AuthService.COOKIE, required = false) String token,
+                                     @PathVariable("draftId") String draftId) throws SQLException {
+        return reservations.draft(auth.requireUser(token), draftId);
     }
 
     @GetMapping("/api/reservations")
